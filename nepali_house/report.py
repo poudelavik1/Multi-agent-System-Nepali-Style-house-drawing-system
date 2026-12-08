@@ -68,3 +68,28 @@ def render_png(dxf_path, out_dir):
     fig.savefig(p, facecolor="white")
     plt.close(fig)
     return [p]
+
+
+def render_window(dxf_path, png_path, window, width_in=16):
+    """Render part of a DXF (window = xmin, xmax, ymin, ymax in metres) to PNG."""
+    import ezdxf
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from ezdxf.addons.drawing import RenderContext, Frontend
+    from ezdxf.addons.drawing.matplotlib import MatplotlibBackend
+    from ezdxf.addons.drawing.config import Configuration, BackgroundPolicy, ColorPolicy
+
+    doc = ezdxf.readfile(str(dxf_path))
+    x0, x1, y0, y1 = window
+    fig = plt.figure(figsize=(width_in, width_in * (y1 - y0) / (x1 - x0)), dpi=100)
+    ax = fig.add_axes([0, 0, 1, 1])
+    cfg = Configuration(background_policy=BackgroundPolicy.WHITE, color_policy=ColorPolicy.BLACK)
+    Frontend(RenderContext(doc), MatplotlibBackend(ax), config=cfg).draw_layout(doc.modelspace(), finalize=False)
+    ax.set_xlim(x0, x1)
+    ax.set_ylim(y0, y1)
+    ax.set_aspect("equal")
+    ax.axis("off")
+    fig.savefig(str(png_path), facecolor="white")
+    plt.close(fig)
+    return png_path

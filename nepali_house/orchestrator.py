@@ -30,7 +30,13 @@ FT = 0.3048
 
 
 def load_brief(path):
-    d = yaml.safe_load(open(path, encoding="utf-8"))
+    return brief_from_dict(yaml.safe_load(open(path, encoding="utf-8")))
+
+
+def brief_from_dict(d):
+    """Brief from a plain dict (house file or dashboard form). Lengths are in d['units'] (m or ft)."""
+    import copy
+    d = copy.deepcopy(d)
     # units: every length in the brief is in these units (m or ft); converted to metres here
     u = str(d.pop("units", "m")).lower()
     k = FT if u in ("ft", "feet", "foot") else 1.0

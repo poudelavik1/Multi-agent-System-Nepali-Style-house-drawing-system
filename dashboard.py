@@ -1,0 +1,441 @@
+"""Nepali House Drawing System - dashboard.
+
+Start with start_dashboard.bat (or: python -m streamlit run dashboard.py).
+Fill in the land and the house you want, press "Design my house", download the drawings.
+"""
+import io
+import math
+from pathlib import Path
+
+import matplotlib
+
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+import pandas as pd
+import streamlit as st
+import yaml
+
+from nepali_house.orchestrator import Orchestrator, brief_from_dict
+from nepali_house.report import write_report
+from nepali_house.units import parse_local_area, m2_to_aana
+
+ROOT = Path(__file__).parent
+RULES = ROOT / "nepali_house" / "rules"
+OUT = ROOT / "out"
+SIDES = ["bottom", "right", "top", "left"]
+FT = 0.3048
+
+st.set_page_config(page_title="Nepali House Drawing System", layout="wide")
+
+# ----------------------------------------------------------------------------- defaults / loading
+DEFAULT = yaml.safe_load(open(ROOT / "MY_HOUSE.yaml", encoding="utf-8")) if (ROOT / "MY_HOUSE.yaml").exists() else {}
+
+
+def municipalities():
+    return sorted(p.stem for p in RULES.glob("*.yaml") if p.stem not in ("vastu", "costs"))
+
+
+def letters(n):
+    return [chr(65 + i) if i < 26 else f"P{i + 1}" for i in range(n)]
+
+
+def load_into_state(d):
+    """Put a house-file dict into the widgets' session state."""
+    s = st.session_state
+    for k in ("name", "owner", "plot_kitta", "ward", "plot_area_local"):
+        s[k] = str(d.get(k, "") or "")
+    s["units"] = d.get("units", "m")
+    s["north_deg"] = int(round(float(d.get("north_deg", 0)))) % 360
+    pts = d.get("points") or d.get("plot_polygon")
+    if pts:
+        s["plot_type"] = "Irregular (corner points)"
+        rows = []
+        for i, p in enumerate(pts):
+            if isinstance(p, dict):
+                rows.append({"name": str(p.get("name", letters(len(pts))[i])), "x": float(p.get("x", p.get("E", 0))),
+                             "y": float(p.get("y", p.get("N", 0)))})
+            else:
+                rows.append({"name": letters(len(pts))[i], "x": float(p[0]), "y": float(p[1])})
+        s["points_df"] = pd.DataFrame(rows)
+        edges = d.get("edges", [])
+        s["edges_df"] = pd.DataFrame([{
+            "kind": e.get("kind", "neighbour"), "width": e.get("width"), "row": e.get("row"),
+            "setback": e.get("setback"), "attached": bool(e.get("attached", False)), "note": e.get("note", "")}
+            for e in edges])
+    else:
+        s["plot_type"] = "Rectangle"
+        s["plot_width"] = float(d.get("plot_width", 10.0))
+        s["plot_depth"] = float(d.get("plot_depth", 16.0))
+        roads = {r["side"]: r for r in d.get("roads", [])}
+        nbs = {n["side"]: n for n in d.get("neighbours", [])}
+        s["sides_df"] = pd.DataFrame([{
+            "side": sd, "kind": "road" if sd in roads else "neighbour",
+            "road width": float(roads[sd]["width"]) if sd in roads else None,
+            "attached": bool(nbs.get(sd, {}).get("attached", False)),
+            "note": nbs.get(sd, {}).get("note", "")} for sd in SIDES])
+    for k, dv in (("use_type", "residential"), ("style", "urban"), ("municipality", "kathmandu"),
+                  ("vastu_mode", "prefer"), ("daylight", "high"), ("kitchen_style", "open"),
+                  ("ceiling", "gypsum"), ("finish", "standard")):
+        s[k] = d.get(k, dv)
+    s["floors"] = int(d.get("floors", 2))
+    s["bedrooms"] = int(d.get("bedrooms", 3))
+    s["terrace_floor"] = bool(d.get("terrace_floor", True))
+    s["wants_parking"] = bool(d.get("wants_parking", False))
+    s["budget_lakh"] = float(d.get("budget_npr", 0) or 0) / 1e5
+
+
+if "loaded" not in st.session_state:
+    load_into_state(DEFAULT or {"name": "My House"})
+    st.session_state["loaded"] = True
+
+# Streamlit forgets the value of a widget that is not shown in a run (e.g. plot width while the irregular
+# plot table is shown). Re-assigning keeps every field's value alive when switching back and forth.
+KEEP = ["name", "owner", "plot_kitta", "ward", "plot_area_local", "units", "north_deg", "plot_type", "plot_width",
+        "plot_depth", "use_type", "style", "municipality", "floors", "bedrooms", "terrace_floor", "wants_parking",
+        "vastu_mode", "daylight", "kitchen_style", "ceiling", "finish", "budget_lakh"]
+for _k in KEEP:
+    if _k in st.session_state:
+        st.session_state[_k] = st.session_state[_k]
+st.session_state.setdefault("plot_width", float(DEFAULT.get("plot_width", 10.0)))
+st.session_state.setdefault("plot_depth", float(DEFAULT.get("plot_depth", 16.0)))
+
+
+def form_to_dict():
+    """Widgets -> house-file dict (same format as MY_HOUSE.yaml / MY_IRREGULAR_PLOT.yaml)."""
+    s = st.session_state
+    d = {"name": s["name"] or "My House", "owner": s["owner"], "plot_kitta": s["plot_kitta"], "ward": s["ward"],
+         "units": s["units"], "north_deg": float(s["north_deg"])}
+    if s["plot_area_local"]:
+        d["plot_area_local"] = s["plot_area_local"]
+    if s["plot_type"] == "Rectangle":
+        d["plot_width"] = float(s["plot_width"])
+        d["plot_depth"] = float(s["plot_depth"])
+        sd = s["sides_df"]
+        d["roads"] = [{"side": r.side, "width": float(r["road width"] or 0)} for _, r in sd.iterrows()
+                      if r.kind == "road"]
+        d["neighbours"] = [{"side": r.side, **({"attached": True} if r.attached else {}),
+                            **({"note": r.note} if r.note else {})} for _, r in sd.iterrows() if r.kind != "road"]
+    else:
+        pts = s["points_df"].dropna(subset=["x", "y"])
+        d["points"] = [{"name": str(r["name"]), "x": float(r.x), "y": float(r.y)} for _, r in pts.iterrows()]
+        edges = []
+        for _, r in sync_edges(len(d["points"])).iterrows():
+            e = {"kind": r.kind}
+            for k in ("width", "row", "setback"):
+                if pd.notna(r[k]) and r[k] != "":
+                    e[k] = float(r[k])
+            if r.attached:
+                e["attached"] = True
+            if isinstance(r.note, str) and r.note:
+                e["note"] = r.note
+            edges.append(e)
+        d["edges"] = edges
+    for k in ("use_type", "style", "municipality", "floors", "terrace_floor", "bedrooms", "wants_parking",
+              "vastu_mode", "daylight", "kitchen_style", "ceiling", "finish"):
+        d[k] = s[k]
+    d["budget_npr"] = int(round(float(s["budget_lakh"]) * 1e5))
+    return d
+
+
+def sync_edges(n):
+    """keep one edge row per point (AB, BC, ...)."""
+    e = st.session_state.get("edges_df", pd.DataFrame())
+    cols = ["kind", "width", "row", "setback", "attached", "note"]
+    e = e.reindex(columns=cols)
+    if len(e) < n:
+        extra = pd.DataFrame([{"kind": "neighbour", "width": None, "row": None, "setback": None, "attached": False,
+                               "note": ""} for _ in range(n - len(e))])
+        e = pd.concat([e, extra], ignore_index=True)
+    e = e.iloc[:n].reset_index(drop=True)
+    e["attached"] = e["attached"].fillna(False).astype(bool)
+    e["note"] = e["note"].fillna("")
+    st.session_state["edges_df"] = e
+    return e
+
+
+# ----------------------------------------------------------------------------- map preview
+def plot_preview(d):
+    k = FT if d["units"] == "ft" else 1.0
+    un = d["units"]
+    fig, ax = plt.subplots(figsize=(6, 6))
+    if "points" in d:
+        pts = [(p["x"], p["y"]) for p in d["points"]]
+        names = [p["name"] for p in d["points"]]
+        edges = d["edges"]
+    else:
+        W, D = d["plot_width"], d["plot_depth"]
+        pts = [(0, 0), (W, 0), (W, D), (0, D)]
+        names = ["A", "B", "C", "D"]
+        kinds = {r["side"]: r for r in d["roads"]}
+        nbs = {n["side"]: n for n in d["neighbours"]}
+        order = ["bottom", "right", "top", "left"]
+        edges = [({"kind": "road", "width": kinds[sd]["width"]} if sd in kinds else
+                  {"kind": "neighbour", **nbs.get(sd, {})}) for sd in order]
+    if len(pts) < 3:
+        ax.text(0.5, 0.5, "Enter at least 3 points", ha="center", va="center", transform=ax.transAxes)
+        ax.axis("off")
+        return fig, None
+    n = len(pts)
+    area2 = sum(pts[i][0] * pts[(i + 1) % n][1] - pts[(i + 1) % n][0] * pts[i][1] for i in range(n))
+    sign = 1 if area2 > 0 else -1
+    xs, ys = zip(*(pts + [pts[0]]))
+    ax.fill(xs, ys, color="#f2f2f2")
+    ax.plot(xs, ys, color="black", lw=1.5)
+    for i, e in enumerate(edges[:n]):
+        a, b = pts[i], pts[(i + 1) % n]
+        L = math.hypot(b[0] - a[0], b[1] - a[1])
+        if L == 0:
+            continue
+        nx, ny = sign * (b[1] - a[1]) / L, -sign * (b[0] - a[0]) / L
+        mx, my = (a[0] + b[0]) / 2, (a[1] + b[1]) / 2
+        if e.get("kind") == "road":
+            w = float(e.get("width") or 0)
+            quad = [a, b, (b[0] + nx * w, b[1] + ny * w), (a[0] + nx * w, a[1] + ny * w), a]
+            qx, qy = zip(*quad)
+            ax.fill(qx, qy, color="#d9d9d9")
+            ax.text(mx + nx * w / 2, my + ny * w / 2, f"ROAD {w:g} {un}", ha="center", va="center", fontsize=8)
+            lbl = f"{L:.2f}"
+        else:
+            lbl = f"{L:.2f}" + (" (close)" if e.get("attached") else "")
+        ax.text(mx - nx * 0.06 * max(L, 1), my - ny * 0.06 * max(L, 1), lbl, ha="center", va="center", fontsize=8)
+    for (x, y), nm in zip(pts, names):
+        ax.plot(x, y, "ko", ms=4)
+        ax.annotate(f"{nm} ({x:g}, {y:g})", (x, y), textcoords="offset points", xytext=(4, 4), fontsize=8)
+    # north arrow in the top-left corner of the map (axes coordinates, never over the plot labels)
+    t = math.radians(d.get("north_deg", 0))
+    cx, cy, r = 0.07, 0.9, 0.06
+    ax.annotate("", xy=(cx + r * math.sin(t), cy + r * math.cos(t)), xytext=(cx, cy), xycoords="axes fraction",
+                arrowprops=dict(arrowstyle="-|>", color="black", lw=1.5))
+    ax.text(cx + 1.6 * r * math.sin(t), cy + 1.6 * r * math.cos(t), "N", transform=ax.transAxes,
+            ha="center", va="center", fontsize=10, fontweight="bold")
+    ax.set_aspect("equal")
+    ax.set_xlabel(f"x ({un})")
+    ax.set_ylabel(f"y ({un})")
+    ax.grid(True, lw=0.3)
+    area = abs(area2) / 2 * k * k
+    return fig, area
+
+
+# ----------------------------------------------------------------------------- sidebar
+with st.sidebar:
+    st.header("House file")
+    files = sorted([p for p in ROOT.glob("MY_*.yaml")] + list((ROOT / "examples").glob("*.yaml")))
+    pick = st.selectbox("Start from", files, format_func=lambda p: p.name)
+    if st.button("Load selected"):
+        load_into_state(yaml.safe_load(open(pick, encoding="utf-8")))
+        st.rerun()
+    up = st.file_uploader("...or open your own house file (.yaml)", type=["yaml", "yml"])
+    if up is not None and st.button("Load uploaded file"):
+        load_into_state(yaml.safe_load(up.getvalue().decode("utf-8")))
+        st.rerun()
+    st.divider()
+    try:
+        cur = form_to_dict()
+        st.download_button("Save these inputs (.yaml)", yaml.safe_dump(cur, sort_keys=False, allow_unicode=True),
+                            file_name=f"{cur['name'].replace(' ', '_')}.yaml", mime="text/yaml")
+    except Exception as ex:   # incomplete form
+        st.caption(f"Fill in the form to save it ({ex}).")
+    st.divider()
+    st.caption("Concept design only. A registered (NEC) engineer must check the drawings before naksa pass.")
+
+st.title("Nepali House Drawing System")
+st.caption("Fill in the land and the house you want, then press **Design my house** on tab 3.")
+
+tab_land, tab_house, tab_run = st.tabs(["1. Land", "2. House", "3. Design and results"])
+
+# ----------------------------------------------------------------------------- 1. land
+with tab_land:
+    c1, c2, c3, c4 = st.columns(4)
+    c1.text_input("Project name", key="name")
+    c2.text_input("Owner", key="owner")
+    c3.text_input("Kitta no.", key="plot_kitta")
+    c4.text_input("Ward", key="ward")
+    c1, c2, c3 = st.columns([1, 1, 2])
+    c1.radio("Units", ["m", "ft"], key="units", horizontal=True,
+             help="All lengths you type (sizes, points, road widths) are in these units.")
+    c2.text_input("Area on lalpurja (optional)", key="plot_area_local", placeholder="0-5-0-0 ropani",
+                  help="ropani-aana-paisa-daam, or bigha-kattha-dhur ('0-1-5 bigha'). Used only as a check.")
+    c3.slider("Direction of north (degrees, clockwise from up)", 0, 359, key="north_deg")
+    st.radio("Plot shape", ["Rectangle", "Irregular (corner points)"], key="plot_type", horizontal=True)
+
+    left, right = st.columns([3, 2])
+    with left:
+        if st.session_state["plot_type"] == "Rectangle":
+            a, b = st.columns(2)
+            a.number_input(f"Plot width, left-right ({st.session_state['units']})", min_value=1.0, step=0.5,
+                           key="plot_width")
+            b.number_input(f"Plot depth, up-down ({st.session_state['units']})", min_value=1.0, step=0.5,
+                           key="plot_depth")
+            st.markdown("**Sides of the plot** (as drawn: bottom, right, top, left)")
+            if "sides_df" not in st.session_state:
+                load_into_state({**DEFAULT})
+            st.session_state["sides_df"] = st.data_editor(
+                st.session_state["sides_df"], key="sides_editor", hide_index=True, width="stretch",
+                column_config={
+                    "side": st.column_config.TextColumn("Side", disabled=True),
+                    "kind": st.column_config.SelectboxColumn("Road or neighbour", options=["road", "neighbour"],
+                                                             required=True),
+                    "road width": st.column_config.NumberColumn("Road width", min_value=0.0, step=0.5),
+                    "attached": st.column_config.CheckboxColumn("Built close (blank wall)"),
+                    "note": st.column_config.TextColumn("Neighbour name / note"),
+                })
+        else:
+            if "points_df" not in st.session_state:
+                st.session_state["points_df"] = pd.DataFrame(
+                    [{"name": "A", "x": 0.0, "y": 0.0}, {"name": "B", "x": 14.0, "y": 0.0},
+                     {"name": "C", "x": 15.0, "y": 16.0}, {"name": "D", "x": 0.0, "y": 17.0}])
+            st.markdown("**Corner points** - go around the plot in order. Add a row for every corner.")
+            st.session_state["points_df"] = st.data_editor(
+                st.session_state["points_df"], key="points_editor", num_rows="dynamic", width="stretch",
+                hide_index=True, column_config={
+                    "name": st.column_config.TextColumn("Name"),
+                    "x": st.column_config.NumberColumn(f"x ({st.session_state['units']})", step=0.1, format="%.2f"),
+                    "y": st.column_config.NumberColumn(f"y ({st.session_state['units']})", step=0.1, format="%.2f"),
+                })
+            pts = st.session_state["points_df"].dropna(subset=["x", "y"])
+            names = [str(x) for x in pts["name"].fillna("")]
+            n = len(pts)
+            edges = sync_edges(n).copy()
+            edges.insert(0, "edge", [f"{names[i]}{names[(i + 1) % n]}" for i in range(n)])
+            st.markdown("**Edges** - one per line, in the same order (first point to second, ...)")
+            ed = st.data_editor(
+                edges, key="edges_editor", hide_index=True, width="stretch", column_config={
+                    "edge": st.column_config.TextColumn("Edge", disabled=True),
+                    "kind": st.column_config.SelectboxColumn("Road or neighbour", options=["road", "neighbour"],
+                                                             required=True),
+                    "width": st.column_config.NumberColumn("Road width", min_value=0.0, step=0.5),
+                    "row": st.column_config.NumberColumn("Road RoW (optional)", min_value=0.0, step=0.5,
+                                                         help="Required right-of-way; half the shortfall is kept "
+                                                              "free for road widening."),
+                    "setback": st.column_config.NumberColumn("Fixed setback (optional)", min_value=0.0, step=0.1),
+                    "attached": st.column_config.CheckboxColumn("Built close (blank wall)"),
+                    "note": st.column_config.TextColumn("Neighbour name / note"),
+                })
+            st.session_state["edges_df"] = ed.drop(columns=["edge"])
+    with right:
+        st.markdown("**Map preview**")
+        try:
+            fig, area = plot_preview(form_to_dict())
+            st.pyplot(fig)
+            if area:
+                msg = f"Plot area: **{area:.1f} m²** = **{m2_to_aana(area):.2f} aana**"
+                try:
+                    loc = parse_local_area(st.session_state["plot_area_local"])
+                except ValueError:
+                    loc = None
+                    msg += "  \n(could not read the lalpurja area - use e.g. 0-5-0-0 ropani)"
+                if loc:
+                    diff = (area - loc) / loc * 100
+                    msg += f"  \nLalpurja: {loc:.1f} m² ({diff:+.1f}%)"
+                st.markdown(msg)
+                roads = [e for e in form_to_dict().get("edges", []) if e.get("kind") == "road"] or \
+                    form_to_dict().get("roads", [])
+                if not roads:
+                    st.warning("No road edge yet - mark at least one side as a road.")
+        except Exception as ex:
+            st.info(f"Preview appears when the land is filled in ({ex}).")
+
+# ----------------------------------------------------------------------------- 2. house
+with tab_house:
+    c1, c2, c3 = st.columns(3)
+    c1.selectbox("Use of the building", ["residential", "mixed", "rental_flats"], key="use_type",
+                 format_func={"residential": "Family house", "mixed": "Shops on ground floor + family above",
+                              "rental_flats": "Flat on each upper floor"}.get)
+    c2.selectbox("Style", ["urban", "village"], key="style",
+                 format_func={"urban": "City house",
+                              "village": "Village house (verandah, balcony, back kitchen door)"}.get)
+    c3.selectbox("Rules (municipality)", municipalities(), key="municipality")
+    c1, c2, c3, c4 = st.columns(4)
+    c1.number_input("Floors", 1, 5, key="floors")
+    c2.number_input("Bedrooms", 1, 8, key="bedrooms")
+    c3.checkbox("Terrace with stair cover (mumty)", key="terrace_floor")
+    c4.checkbox("Parking on ground floor", key="wants_parking")
+    c1, c2, c3 = st.columns(3)
+    c1.selectbox("Vastu", ["strict", "prefer", "ignore"], key="vastu_mode",
+                 help="Bylaws, daylight and structure always come first.")
+    c2.selectbox("Daylight", ["high", "normal"], key="daylight")
+    c3.selectbox("Kitchen", ["open", "closed"], key="kitchen_style",
+                 format_func={"open": "Modern open (modular)", "closed": "Closed"}.get)
+    c1, c2, c3 = st.columns(3)
+    c1.selectbox("False ceiling", ["none", "pvc", "gypsum", "wooden"], key="ceiling")
+    c2.selectbox("Finish", ["basic", "standard", "premium"], key="finish")
+    c3.number_input("Budget (lakh NPR, 0 = no limit)", min_value=0.0, step=5.0, key="budget_lakh",
+                    help="1 crore = 100 lakh")
+
+# ----------------------------------------------------------------------------- 3. run + results
+with tab_run:
+    if st.button("Design my house", type="primary"):
+        d = form_to_dict()
+        OUT.mkdir(exist_ok=True)
+        with st.status("The agents are designing your house (1 to 5 minutes)...", expanded=True) as status:
+            try:
+                brief = brief_from_dict(d)
+                orch = Orchestrator(brief)
+                b = orch.run()
+                st.write("Layout done. Drawing...")
+                ok = bool(b.rooms) and all(r.rect is not None for r in b.rooms) and b.buildable is not None
+                res = {"ok": ok, "log": [l for h in orch.history for l in h] + b.log[-1:], "issues":
+                       [(i.severity, i.agent, i.message) for i in b.issues], "cost": b.cost,
+                       "options": getattr(b, "cost_options", []), "budget": b.brief.budget_npr,
+                       "chosen": (b.brief.finish, b.brief.ceiling), "name": b.brief.name}
+                (OUT / f"{brief.name.replace(' ', '_')}.yaml").write_text(
+                    yaml.safe_dump(d, sort_keys=False, allow_unicode=True), encoding="utf-8")
+                res["report"] = str(write_report(b, orch, OUT))
+                if ok:
+                    dxf = orch.draw(b, OUT)
+                    res["dxf"] = str(dxf)
+                    from nepali_house.report import render_window
+                    pitch = b.brief.plot_width + 8.0
+                    x0 = -(max(p[0] for p in b.survey["pts"]) - min(p[0] for p in b.survey["pts"]) + 17) \
+                        if b.survey else -4
+                    res["plans_png"] = str(render_window(dxf, OUT / f"{dxf.stem}_plans.png",
+                                                         (x0, b.n_floors * pitch, -11, b.brief.plot_depth + 5)))
+                    res["elev_png"] = str(render_window(dxf, OUT / f"{dxf.stem}_elevations.png",
+                                                        (-4, 4 * (b.brief.plot_width + 12), -32, -15)))
+                st.session_state["result"] = res
+                status.update(label="Finished" if ok else "Finished - no valid layout (see issues)",
+                              state="complete" if ok else "error")
+            except Exception as ex:
+                status.update(label=f"Error: {ex}", state="error")
+                st.exception(ex)
+
+    res = st.session_state.get("result")
+    if res:
+        errs = [i for i in res["issues"] if i[0] == "error"]
+        if res["ok"] and not errs:
+            st.success(f"{res['name']}: design accepted.")
+        elif res["ok"]:
+            st.warning("Drawn, but some rules are not met - see Issues below.")
+        else:
+            st.error("No valid layout could be found. See Issues: try fewer bedrooms, another floor, "
+                     "Vastu 'prefer' or a bigger plot.")
+        if res.get("plans_png"):
+            st.image(res["plans_png"], caption="Site plan and floor plans", width="stretch")
+            st.image(res["elev_png"], caption="Elevations", width="stretch")
+        cols = st.columns(4)
+        if res.get("dxf"):
+            cols[0].download_button("Download drawing (.dxf)", open(res["dxf"], "rb").read(),
+                                    file_name=Path(res["dxf"]).name)
+            cols[1].download_button("Download picture (.png)", open(res["plans_png"], "rb").read(),
+                                    file_name=Path(res["plans_png"]).name)
+        cols[2].download_button("Download report (.md)", open(res["report"], "rb").read(),
+                                file_name=Path(res["report"]).name)
+        cols[3].caption(f"Also saved in the folder: {OUT}")
+        if res["cost"]:
+            c = res["cost"]
+            st.subheader("Cost")
+            st.markdown(f"**NPR {c['total'] / 1e5:,.1f} lakh** for {c['built_up_sqft']:,.0f} sq ft "
+                        f"({c['finish']} finish, {c['ceiling']} false ceiling, incl. contingency)"
+                        + (f" - budget {res['budget'] / 1e5:,.1f} lakh" if res["budget"] else ""))
+            if res["options"]:
+                tbl = pd.DataFrame([[o["total"] / 1e5 for o in res["options"] if o["finish"] == f]
+                                    for f in ("basic", "standard", "premium")],
+                                   index=["basic", "standard", "premium"], columns=["none", "pvc", "gypsum", "wooden"])
+                st.caption("Same plan with other finishes / ceilings (lakh NPR)")
+                st.dataframe(tbl.style.format("{:.1f}"), width="stretch")
+        if res["issues"]:
+            st.subheader("Issues and warnings")
+            for sev, agent, msg in res["issues"]:
+                (st.error if sev == "error" else st.warning if sev == "warning" else st.info)(f"{agent}: {msg}")
+        with st.expander("What the agents did (log)"):
+            st.code("\n".join(res["log"]), language=None)

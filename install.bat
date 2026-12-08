@@ -24,5 +24,5 @@ if errorlevel 1 (
   exit /b 1
 )
 echo.
-echo  SETUP COMPLETE. Now drag your house file (.yaml) onto make_drawing.bat
+echo  SETUP COMPLETE. Double-click start_dashboard.bat to open the dashboard.
 pause

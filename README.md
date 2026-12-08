@@ -15,14 +15,21 @@ the KMC bylaws 2075 and NBC 206:2024. It also follows Vastu, daylight rules and 
 
 ---
 
-## Not a programmer? Start here
+## Not a programmer? Start here: the dashboard
 
-Read the **[User Guide (PDF)](docs/User_Guide_Nepali_House_Drawing_System.pdf)**. It's a step-by-step report with figures and tables and needs no programming. It covers installation, describing a rectangular or irregular plot, generating the drawings, reading the results, changing the rules and troubleshooting.
+Read the **[User Guide (PDF)](docs/User_Guide_Nepali_House_Drawing_System.pdf)**. It's a step-by-step report with screenshots and needs no programming.
 
 1. Install Python from python.org (tick **Add python.exe to PATH**).
 2. Double-click **`install.bat`** (one time).
-3. Copy **`MY_HOUSE.yaml`** (rectangular plot) or **`MY_IRREGULAR_PLOT.yaml`** (odd-shaped plot), and fill it in with Notepad.
-4. Drag your file onto **`make_drawing.bat`**. The drawings appear in the `out` folder.
+3. Double-click **`start_dashboard.bat`**. The dashboard opens in your browser at http://localhost:8501.
+4. **1. Land:** choose rectangle or irregular plot, m or ft, roads and neighbours. For irregular land, type the corner points; the map preview updates as you type.
+5. **2. House:** choose use, style, floors, bedrooms, Vastu, kitchen, ceiling, finish and budget (lakh).
+6. **3. Design and results:** press **Design my house**, then download the DXF drawing, pictures and report.
+
+![Dashboard: land](docs/images/dashboard_land.png)
+![Dashboard: results](docs/images/dashboard_results.png)
+
+Inputs can be saved and reopened as a house file (.yaml) from the left panel. You can still drag a house file onto `make_drawing.bat` instead of using the dashboard.
 
 ---
 
@@ -54,6 +61,7 @@ The DXF files and reports for these examples are in [`samples/`](samples/).
 
 | Area | What it does |
 |---|---|
+| **Dashboard** | A browser form (Streamlit) for every input: dropdowns, a table for the plot sides, editable point and edge tables for irregular land, a live map preview with area and lalpurja check, one-click design, and image previews, cost options, warnings and downloads. Inputs save to / load from house files. |
 | **Irregular plots** | Give the land points (any number, in m or ft) and describe each edge as road, neighbour or close wall. Each edge gets its own setback (road widening to the RoW + 1.5 m, height-based neighbour setback, 1 m for a close wall). The optimiser tries aligning the house frame to every edge (preferring the road) and keeps the largest regular rectangle inside the setbacks, within ground coverage and the aspect-ratio limit. Leftover land becomes open space / parking. A **site plan** is drawn in survey orientation with point coordinates, edge lengths, roads, the setback line and the house. |
 | **Road and facing** | Works out which side the road is on and the compass facing from `north_deg`. Handles corner plots. Leaves land for road widening when the road is under 6 m RoW. |
 | **Bylaws** | Road setback 1.5 m from RoW. Neighbour setback depends on height and use (1.5 / 2 / 3 / 5 m). Windows only where the setback is ≥ 1.5 m. Close or attached sides get a blank wall with columns 1 m inside. Also checks ground coverage 70/60 %, FAR, the 63.5° light plane and NBC 206 minimum room sizes and clear height. |
@@ -110,6 +118,7 @@ git clone https://github.com/poudelavik1/Multi-agent-System-Nepali-Style-house-d
 cd Multi-agent-System-Nepali-Style-house-drawing-system
 pip install -r requirements.txt
 
+python -m streamlit run dashboard.py                        # dashboard (or start_dashboard.bat)
 python -m nepali_house examples/east_facing_residential.yaml -o out --png
 python -m nepali_house examples/south_facing_mixed.yaml     -o out --png
 python -m nepali_house examples/village_house.yaml          -o out --png
@@ -225,6 +234,7 @@ Copy a rule file, edit it, and set `municipality:` in the brief.
 
 ## Changelog
 
+- **v0.5**: **Dashboard** (`start_dashboard.bat` / `dashboard.py`) replaces hand-editing house files. It has tabs for Land, House and Design and results, a live map preview of the plot, drawing previews, cost options, warnings and downloads, and save / load of house files. The user guide (PDF) was rewritten around the dashboard. Fix: an empty design is no longer reported as success.
 - **v0.4.2**: The user guide was rewritten as a formal report (title page, contents, lists of tables and figures, abbreviations, numbered chapters, references), in Times New Roman with justified 1.5 spacing. Published as PDF.
 - **v0.4.1**: Added a PDF user guide for non-programmers, `install.bat` / `make_drawing.bat` (drag-and-drop) and two commented fill-in templates (`MY_HOUSE.yaml`, `MY_IRREGULAR_PLOT.yaml`). Fix: living, dining and family rooms no longer need a door of their own (they're open spaces reached through archways), which made some layouts fail.
 - **v0.4**: Irregular plots. Land points can be named and given in **m or ft**. Each edge has a type (road with width, RoW and setback offsets; neighbour; close wall) and gets its own setback. The house frame is orientation-optimised to fit the buildable polygon within ground coverage. Windows are checked against the edge each wall actually faces. A new **site plan** shows points, coordinates, edge lengths, roads, the setback line, the house and the open space. Requires `shapely`.

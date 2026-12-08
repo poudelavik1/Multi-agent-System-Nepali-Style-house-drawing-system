@@ -24,7 +24,7 @@ def main(argv=None):
     for line in b.log:
         print(line)
     rep = write_report(b, orch, a.out)
-    if any(r.rect is None for r in b.rooms):
+    if not b.rooms or b.buildable is None or any(r.rect is None for r in b.rooms):
         print(f"\nNo valid layout - nothing drawn. See {rep}")
         return 1
     dxf = orch.draw(b, a.out)
