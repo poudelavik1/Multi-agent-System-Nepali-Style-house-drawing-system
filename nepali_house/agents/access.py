@@ -202,6 +202,8 @@ class AccessAgent(Agent):
                     reserved += [placed["box"], clear_zone(placed["p0"], placed["p1"])]
                 elif r.type in OPEN_OK and self._archway(b, r, cands, reserved, f):
                     pass
+                elif r.type in ("living", "dining", "family", "flat_living"):
+                    pass       # open living space: reached through archways; reachability is checked below
                 else:
                     self.issue(b, "error", f"{r.id} ({b.floor_name(f)}): no door position whose swing is clear "
                                            "of other doors and the stair.", fix_hint=f"access:{r.id}")

@@ -15,6 +15,17 @@ the KMC bylaws 2075 and NBC 206:2024. It also follows Vastu, daylight rules and 
 
 ---
 
+## Not a programmer? Start here
+
+Read the **[How-to-use guide (PDF)](docs/How_to_use_Nepali_House_Drawing_System.pdf)**. It's step by step, with pictures, and needs no programming.
+
+1. Install Python from python.org (tick **Add python.exe to PATH**).
+2. Double-click **`install.bat`** (one time).
+3. Copy **`MY_HOUSE.yaml`** (rectangular plot) or **`MY_IRREGULAR_PLOT.yaml`** (odd-shaped plot), and fill it in with Notepad.
+4. Drag your file onto **`make_drawing.bat`**. The drawings appear in the `out` folder.
+
+---
+
 ## Sample output
 
 ### City house: east-facing, 2 storeys + mumty, strict Vastu
@@ -214,6 +225,7 @@ Copy a rule file, edit it, and set `municipality:` in the brief.
 
 ## Changelog
 
+- **v0.4.1**: Added a PDF user guide for non-programmers, `install.bat` / `make_drawing.bat` (drag-and-drop) and two commented fill-in templates (`MY_HOUSE.yaml`, `MY_IRREGULAR_PLOT.yaml`). Fix: living, dining and family rooms no longer need a door of their own (they're open spaces reached through archways), which made some layouts fail.
 - **v0.4**: Irregular plots. Land points can be named and given in **m or ft**. Each edge has a type (road with width, RoW and setback offsets; neighbour; close wall) and gets its own setback. The house frame is orientation-optimised to fit the buildable polygon within ground coverage. Windows are checked against the edge each wall actually faces. A new **site plan** shows points, coordinates, edge lengths, roads, the setback line, the house and the open space. Requires `shapely`.
 - **v0.3.2**: New rule, walking space at doors. Every door gets a clear landing in front of it (default 1.2 m deep, door width + 0.3 m each side), and counters, beds, WCs and islands must stay out of it. Kitchen aisle 1.0 m, and a 0.9 m strip kept clear along open kitchen / archway edges. Values are in `clearances:` in the rule files.
 - **v0.3.1**:

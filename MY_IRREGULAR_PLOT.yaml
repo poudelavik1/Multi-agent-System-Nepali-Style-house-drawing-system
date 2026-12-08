@@ -1,0 +1,44 @@
+# ==============================================================
+#  MY IRREGULAR PLOT - for land that is not a rectangle.
+#  Copy the corner points from your survey / naksa / lalpurja sketch.
+#  Go around the plot in order (clockwise or anti-clockwise).
+#  Then describe each EDGE between two points, in the same order:
+#  first edge = point 1 to point 2, ... last edge = last point back to point 1.
+# ==============================================================
+
+name: My Irregular Plot House
+owner: Your Name
+plot_kitta: "123"
+ward: "5"
+
+units: ft                      # m = metres, ft = feet (for points, road widths, RoW, setbacks)
+
+points:                        # corners of the land (any number)
+  - {name: A, x: 0,  y: 0}
+  - {name: B, x: 45, y: -4}
+  - {name: C, x: 50, y: 52}
+  - {name: D, x: 20, y: 58}
+  - {name: E, x: -3, y: 44}
+
+edges:                         # one line per edge: AB, BC, CD, DE, EA
+  - {kind: road, width: 13, row: 20}        # AB: road 13 ft wide, required right-of-way 20 ft
+  - {kind: neighbour, note: "Mr. A"}        # BC
+  - {kind: neighbour, note: "Mr. B"}        # CD
+  - {kind: neighbour}                       # DE
+  - {kind: neighbour, attached: true}       # EA: building close to neighbour (blank wall)
+# other options for an edge:  setback: 6   -> force this setback on that edge
+
+north_deg: 0                   # direction of north, measured clockwise from the up (+y) direction
+
+use_type: residential
+style: urban
+municipality: kathmandu
+floors: 2
+terrace_floor: true
+bedrooms: 3
+vastu_mode: prefer
+daylight: high
+kitchen_style: open
+ceiling: gypsum
+finish: standard
+budget_npr: 15000000

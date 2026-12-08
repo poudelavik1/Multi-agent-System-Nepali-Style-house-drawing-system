@@ -1,0 +1,43 @@
+# ==============================================================
+#  MY HOUSE - fill in this file, save it, then drag it onto
+#  make_drawing.bat
+#  Rules for editing:
+#   * change only the text AFTER the colon (:)
+#   * keep the spaces at the start of lines exactly as they are
+#   * anything after # is a note for you, the program ignores it
+# ==============================================================
+
+name: My House                 # name of the project (used for the file names)
+owner: Your Name
+plot_kitta: "123"              # kitta number from lalpurja (keep the quotes)
+ward: "5"
+
+units: m                       # m = metres, ft = feet (for all lengths below)
+
+# ---- the land (rectangle). For an odd-shaped plot use MY_IRREGULAR_PLOT.yaml ----
+plot_width: 10.0               # length along the drawing left-right
+plot_depth: 16.0               # length along the drawing up-down
+plot_area_local: "0-5-0-0 ropani"   # ropani-aana-paisa-daam (or "0-1-5 bigha"), used as a check
+north_deg: 0                   # 0 = north is at the top of the drawing; 90 = north is to the right
+
+roads:                         # side of the plot that touches a road: bottom / top / left / right
+  - {side: bottom, width: 4.0}     # road width
+neighbours:                    # the other sides
+  - {side: left, note: "Mr. A"}
+  - {side: right, note: "Mr. B"}
+  - {side: top}
+
+# ---- what you want ----
+use_type: residential          # residential | mixed (shops below) | rental_flats
+style: urban                   # urban (city house) | village (verandah, balcony, back kitchen door)
+municipality: kathmandu        # kathmandu (city rules) | gaupalika (village rules)
+floors: 2                      # number of full floors
+terrace_floor: true            # true = add stair cover (mumty) and open terrace on top
+bedrooms: 3
+wants_parking: false
+vastu_mode: prefer             # strict | prefer | ignore
+daylight: high                 # high | normal
+kitchen_style: open            # open (modern modular) | closed
+ceiling: gypsum                # none | pvc | gypsum | wooden  (false ceiling)
+finish: standard               # basic | standard | premium
+budget_npr: 15000000           # your budget in rupees (1 crore = 10000000). 0 = no limit
