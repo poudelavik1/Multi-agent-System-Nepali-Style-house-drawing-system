@@ -32,7 +32,7 @@ DEFAULT = yaml.safe_load(open(ROOT / "MY_HOUSE.yaml", encoding="utf-8")) if (ROO
 
 
 def municipalities():
-    return sorted(p.stem for p in RULES.glob("*.yaml") if p.stem not in ("vastu", "costs"))
+    return sorted(p.stem for p in RULES.glob("*.yaml") if p.stem not in ("vastu", "costs", "premium"))
 
 
 def letters(n):
@@ -75,7 +75,7 @@ def load_into_state(d):
             "note": nbs.get(sd, {}).get("note", "")} for sd in SIDES])
     for k, dv in (("use_type", "residential"), ("style", "urban"), ("municipality", "kathmandu"),
                   ("vastu_mode", "prefer"), ("daylight", "high"), ("kitchen_style", "open"),
-                  ("ceiling", "gypsum"), ("finish", "standard")):
+                  ("ceiling", "gypsum"), ("finish", "standard"), ("design_level", "standard")):
         s[k] = d.get(k, dv)
     s["floors"] = int(d.get("floors", 2))
     s["bedrooms"] = int(d.get("bedrooms", 3))
@@ -92,7 +92,7 @@ if "loaded" not in st.session_state:
 # plot table is shown). Re-assigning keeps every field's value alive when switching back and forth.
 KEEP = ["name", "owner", "plot_kitta", "ward", "plot_area_local", "units", "north_deg", "plot_type", "plot_width",
         "plot_depth", "use_type", "style", "municipality", "floors", "bedrooms", "terrace_floor", "wants_parking",
-        "vastu_mode", "daylight", "kitchen_style", "ceiling", "finish", "budget_lakh"]
+        "vastu_mode", "daylight", "kitchen_style", "ceiling", "finish", "budget_lakh", "design_level"]
 for _k in KEEP:
     if _k in st.session_state:
         st.session_state[_k] = st.session_state[_k]
@@ -132,7 +132,7 @@ def form_to_dict():
             edges.append(e)
         d["edges"] = edges
     for k in ("use_type", "style", "municipality", "floors", "terrace_floor", "bedrooms", "wants_parking",
-              "vastu_mode", "daylight", "kitchen_style", "ceiling", "finish"):
+              "vastu_mode", "daylight", "kitchen_style", "ceiling", "finish", "design_level"):
         d[k] = s[k]
     d["budget_npr"] = int(round(float(s["budget_lakh"]) * 1e5))
     return d
@@ -351,6 +351,11 @@ with tab_house:
     c2.number_input("Bedrooms", 1, 8, key="bedrooms")
     c3.checkbox("Terrace with stair cover (mumty)", key="terrace_floor")
     c4.checkbox("Parking on ground floor", key="wants_parking")
+    st.radio("Design level", ["standard", "premium"], key="design_level", horizontal=True,
+             format_func={"standard": "Standard", "premium": "Premium"}.get,
+             help="Premium: en-suite toilet for every bedroom, walk-in closet off the master bedroom, "
+                  "utility / laundry room, ~10 ft ceilings (3.15 m floors), wider 1.0 m stair flights, "
+                  "25% window area and a 4'-0\" main door. Rules in nepali_house/rules/premium.yaml.")
     c1, c2, c3 = st.columns(3)
     c1.selectbox("Vastu", ["strict", "prefer", "ignore"], key="vastu_mode",
                  help="Bylaws, daylight and structure always come first.")

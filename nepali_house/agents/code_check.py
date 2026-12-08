@@ -2,7 +2,7 @@
 from .base import Agent
 
 TYPE_RULE = {"kitchen": "kitchen", "toilet": "toilet", "puja": "puja", "store": "store", "shop": "shop",
-             "stair": "stair", "parking": "parking"}
+             "stair": "stair", "parking": "parking", "dress": "dress", "utility": "utility"}
 
 
 class CodeCheckAgent(Agent):
@@ -18,7 +18,7 @@ class CodeCheckAgent(Agent):
             if r.rect is None:
                 continue
             key = TYPE_RULE.get(r.type, "habitable" if r.type in R["habitable_types"] else None)
-            if not key:
+            if not key or key not in R["rooms"]:
                 continue
             x0, y0, x1, y1 = r.rect
             cw, cd = (x1 - x0) - wall, (y1 - y0) - wall
@@ -26,8 +26,14 @@ class CodeCheckAgent(Agent):
             lim = R["rooms"][key]
             if area < lim["min_area"] - 1e-6 or width < lim["min_width"] - 1e-6:
                 hint = f"upsize:{r.id}" if r.size == "half" else ""
+                src = "premium" if key in ("dress", "utility") else "NBC 206"
                 self.issue(b, "error", f"{r.id}: clear {cw:.2f} x {cd:.2f} m = {area:.1f} m2 is below "
-                                       f"NBC 206 minimum {lim['min_area']} m2 / {lim['min_width']} m.", hint)
+                                       f"{src} minimum {lim['min_area']} m2 / {lim['min_width']} m.", hint)
+            tgt = b.premium.get("targets", {}).get(r.type)
+            if tgt and (area < tgt["min_area"] - 1e-6 or width < tgt["min_width"] - 1e-6):
+                self.issue(b, "warning", f"{r.id}: clear {cw:.2f} x {cd:.2f} m = {area:.1f} m2 is smaller than the "
+                                         f"premium size {tgt['min_area']} m2 / {tgt['min_width']} m wide (a bigger "
+                                         "plot or fewer rooms gives bigger rooms).")
 
         # stair fit: floor landing + 8 treads x 250 mm + mid landing (>= flight width, min 0.9 m)
         from .access import stair_geometry, FLIGHT_TREADS, TREAD
@@ -36,9 +42,10 @@ class CodeCheckAgent(Agent):
             x0, y0, x1, y1 = st.rect
             length = (y1 - y0 if geo["vertical"] else x1 - x0) - wall
             width = (x1 - x0 if geo["vertical"] else y1 - y0) - wall
-            need = getattr(b, "stair_landing", {}).get(st.floor, 0) + FLIGHT_TREADS * TREAD + max(0.9, min(width / 2, 1.2))
-            if width / 2 < 0.9:
-                self.issue(b, "error", f"{st.id}: flight width {width / 2:.2f} m < 0.9 m.")
+            flight = R["structure"].get("stair_min_flight", 0.9)
+            need = getattr(b, "stair_landing", {}).get(st.floor, 0) + FLIGHT_TREADS * TREAD + max(flight, min(width / 2, 1.2))
+            if width / 2 < flight - 1e-6:
+                self.issue(b, "error", f"{st.id}: flight width {width / 2:.2f} m < {flight} m.")
             if length + 1e-6 < need:
                 self.issue(b, "warning", f"{st.id}: stair bay {length:.2f} m long, a comfortable dog-legged stair "
                                          f"needs {need:.2f} m - risers will be steeper or use a winder.")

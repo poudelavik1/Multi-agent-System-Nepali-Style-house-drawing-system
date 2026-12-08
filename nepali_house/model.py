@@ -37,6 +37,7 @@ class Brief:
     plot_width: float = 0.0
     use_type: str = "residential"        # residential | mixed | rental_flats
     style: str = "urban"                 # urban | village (front verandah + balcony, back kitchen door, 9 ft floors)
+    design_level: str = "standard"       # standard | premium (rules/premium.yaml: en-suites, walk-in closet, ...)
     floors: int = 2                      # full floors (ground = 1)
     terrace_floor: bool = True           # add top floor with stair cover (mumty), puja, open terrace
     vastu_mode: str = "prefer"           # strict | prefer | ignore
@@ -111,6 +112,7 @@ class Building:
     brief: Brief
     rules: dict = field(default_factory=dict)
     vastu: dict = field(default_factory=dict)
+    premium: dict = field(default_factory=dict)       # rules/premium.yaml (empty for standard design)
     # SiteAgent
     facing: str = ""
     side_facing: dict = field(default_factory=dict)   # drawing side -> compass

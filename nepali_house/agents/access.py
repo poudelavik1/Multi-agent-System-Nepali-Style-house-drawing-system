@@ -14,7 +14,7 @@ NO_DOOR = {"passage", "open_terrace", "shop", "light_well", "stair", "lobby", "v
 OPEN_SPACES = {"verandah", "balcony"}
 OPEN_OK = {"living", "dining", "family", "flat_living", "study"}   # may use an open archway if no door fits
 COL_CLEAR = 0.30     # min solid wall between a column face... and a door frame (300 mm col -> 0.15 + 0.15)
-DOOR_W = {"toilet": 0.75, "puja": 0.75, "store": 0.75, "default": 0.9}
+DOOR_W = {"toilet": 0.75, "puja": 0.75, "store": 0.75, "dress": 0.75, "utility": 0.75, "default": 0.9}
 ORDER = ["lobby", "passage", "living", "dining", "family", "flat_living", "open_terrace", "balcony"]
 FLIGHT_TREADS, TREAD = 8, 0.25           # 3.0 m floor: 18 risers of 167 mm -> 2 flights of 9 risers
 

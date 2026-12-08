@@ -1,0 +1,30 @@
+# Premium family house on a 10 aana plot in Lalitpur: design_level premium (rules/premium.yaml)
+# -> en-suite toilet for every bedroom, walk-in closet off the master bedroom, utility / laundry
+#    next to the kitchen, ~10 ft ceilings (3.15 m floors), 1.0 m stair flights, 25% window area.
+name: Shrestha Residence
+owner: Sita Shrestha
+plot_kitta: "2210"
+ward: "3"
+plot_width: 15.0
+plot_depth: 21.5
+plot_area_local: "0-10-0-0 ropani"
+north_deg: 0
+roads:
+  - {side: bottom, width: 6.0}        # south road, full 6 m right-of-way
+neighbours:
+  - {side: left, note: "Mr. Maharjan"}
+  - {side: right, note: "Mrs. Joshi"}
+  - {side: top}
+use_type: residential
+style: urban
+design_level: premium
+floors: 2
+terrace_floor: true
+bedrooms: 3
+wants_parking: false
+vastu_mode: prefer
+daylight: high
+kitchen_style: open
+ceiling: gypsum
+finish: premium
+budget_npr: 0

@@ -24,6 +24,10 @@ from .agents.elevation import ElevationAgent
 RULES = Path(__file__).parent / "rules"
 
 CEILING_DOWN = {"wooden": "gypsum", "gypsum": "pvc", "pvc": "none"}
+# premium extras, in the order they are left out when the plot can't fit them (before any bedroom)
+PREMIUM_EXTRAS = [("utility_room", "the utility / laundry room"),
+                  ("walk_in_closet", "the walk-in closet"),
+                  ("ensuite_every_bedroom", "the extra en-suite toilets")]
 FINISH_DOWN = {"premium": "standard", "standard": "basic"}
 
 
@@ -32,6 +36,15 @@ FT = 0.3048
 
 def load_brief(path):
     return brief_from_dict(yaml.safe_load(open(path, encoding="utf-8")))
+
+
+def _merge(base, over):
+    """put the values of `over` into `base`, going into nested dicts (premium overrides)"""
+    for k, v in over.items():
+        if isinstance(v, dict) and isinstance(base.get(k), dict):
+            _merge(base[k], v)
+        else:
+            base[k] = copy.deepcopy(v)
 
 
 class BriefError(ValueError):
@@ -121,6 +134,7 @@ class Orchestrator:
         self.history = []
         self.asked_finish, self.asked_ceiling = brief.finish, brief.ceiling
         self.well_choice = 0          # which ranked light-well position to use (raised when a layout fails)
+        self.premium_cut = 0          # how many premium extras are left out (PREMIUM_EXTRAS order)
         self.changes = []             # what the orchestrator changed to make the design work (for the user)
 
     def _new_building(self):
@@ -131,6 +145,13 @@ class Orchestrator:
         b.rules = yaml.safe_load(open(RULES / f"{self.brief.municipality}.yaml", encoding="utf-8"))
         b.vastu = yaml.safe_load(open(RULES / "vastu.yaml", encoding="utf-8"))
         b.costs = yaml.safe_load(open(RULES / "costs.yaml", encoding="utf-8"))
+        if self.brief.design_level == "premium":
+            b.premium = yaml.safe_load(open(RULES / "premium.yaml", encoding="utf-8"))
+            _merge(b.rules, b.premium.get("overrides", {}))
+            for key, _ in PREMIUM_EXTRAS[:self.premium_cut]:      # extras left out after a failed layout
+                b.premium.setdefault("program", {})[key] = False
+        elif self.brief.design_level != "standard":
+            raise BriefError(f"design_level must be standard or premium, not {self.brief.design_level}")
         return b
 
     def design_once(self, forced_full=(), seed=0):
@@ -254,6 +275,14 @@ class Orchestrator:
                 say("No light-well position works -> leaving it out; the dark bays take the stair, "
                     "toilets and store, and every room still gets an outside window.")
             return True
+        if layout_failed and br.design_level == "premium" and self.premium_cut < len(PREMIUM_EXTRAS):
+            # premium extras are nice to have: leave them out one by one before touching Vastu or bedrooms
+            while self.premium_cut < len(PREMIUM_EXTRAS):
+                key, name = PREMIUM_EXTRAS[self.premium_cut]
+                self.premium_cut += 1
+                if b.premium.get("program", {}).get(key):
+                    say(f"Premium extras don't all fit on this plot -> leaving out {name}.")
+                    return True
         if layout_failed:
             if br.vastu_mode == "strict":
                 br.vastu_mode = "prefer"

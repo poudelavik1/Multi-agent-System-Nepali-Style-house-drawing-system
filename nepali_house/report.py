@@ -15,7 +15,11 @@ def write_report(b, orch, out_dir):
          f"- Setbacks: " + ", ".join(f"{s} {v:.2f} m ({b.side_kind.get(s)}, {b.side_facing.get(s)})"
                                      for s, v in b.setbacks.items()),
          f"- Windows allowed on: {', '.join(sorted(b.window_sides))}; light wells: {b.light_wells or 'none'}",
-         f"- Finish {br.finish}, false ceiling {br.ceiling}, kitchen {br.kitchen_style}, Vastu {br.vastu_mode}", ""]
+         f"- Finish {br.finish}, false ceiling {br.ceiling}, kitchen {br.kitchen_style}, Vastu {br.vastu_mode}",
+         f"- Design level: **{br.design_level}**" + (
+             f" (floor height {b.rules['floor_height']:.2f} m, stair flights >= "
+             f"{b.rules['structure'].get('stair_min_flight', 0.9):.2f} m, rules/premium.yaml)"
+             if br.design_level == "premium" else ""), ""]
     if c:
         L += ["## Cost estimate (planning level, NPR)", "", "| Item | NPR |", "|---|---:|"]
         for k in ("structure_finish", "false_ceiling", "modular_kitchen", "open_terrace", "light_wells",

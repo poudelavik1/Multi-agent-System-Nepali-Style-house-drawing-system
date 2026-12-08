@@ -10,7 +10,8 @@ from ..units import ft_in
 NICE = {"living": "LIVING ROOM", "flat_living": "LIVING CUM DINING", "dining": "DINING", "kitchen": "KITCHEN",
         "master_bed": "MASTER BED", "bed": "BED ROOM", "guest_bed": "GUEST BED", "family": "FAMILY ROOM",
         "toilet": "TOILET", "puja": "PUJA", "store": "STORE", "shop": "SHOP", "parking": "PARKING",
-        "stair": "STAIR", "godown": "SHOP GODOWN", "study": "STUDY / MULTIPURPOSE", "lobby": "LOBBY", "passage": "PASSAGE", "open_terrace": "OPEN TERRACE", "verandah": "VERANDAH", "balcony": "OPEN BALCONY"}
+        "stair": "STAIR", "godown": "SHOP GODOWN", "study": "STUDY / MULTIPURPOSE", "lobby": "LOBBY", "passage": "PASSAGE", "open_terrace": "OPEN TERRACE", "verandah": "VERANDAH", "balcony": "OPEN BALCONY",
+        "dress": "DRESS / W.I.C.", "utility": "UTILITY / LAUNDRY"}
 LAYERS = {"PLOT": 7, "SETBACK": 3, "ROAD": 8, "GRID": 8, "COLUMN": 1, "WALL": 7, "DOOR": 4, "WINDOW": 5,
           "FURNITURE": 6, "CEILING": 30, "TEXT": 7, "DIM": 2, "STAIR": 7, "TITLE": 7}
 HT = 0.10   # half wall thickness (230 mm wall => 0.115, draw 0.115)
@@ -362,6 +363,23 @@ class DraftingAgent(Agent):
             self._toilet(b, msp, r, dx, (cx0, cy0, cx1, cy1))
         elif r.type == "shop":
             pass
+        elif r.type == "dress":
+            # wardrobes (600 mm deep) along both long walls when the room is wide enough, else one
+            deep = 0.6
+            if cw >= cd:
+                rect(cx0, cy0, cx1, cy0 + deep)
+                if cd >= 2 * deep + 0.9:
+                    rect(cx0, cy1 - deep, cx1, cy1)
+            else:
+                rect(cx0, cy0, cx0 + deep, cy1)
+                if cw >= 2 * deep + 0.9:
+                    rect(cx1 - deep, cy0, cx1, cy1)
+        elif r.type == "utility":
+            # washing machine + deep sink against the wall
+            rect(cx0, cy0, min(cx0 + 0.6, cx1), min(cy0 + 0.6, cy1))
+            msp.add_circle((cx0 + 0.3 + dx, cy0 + 0.3), 0.22, dxfattribs={"layer": F})
+            if cw >= 1.4:
+                rect(cx0 + 0.7, cy0, min(cx0 + 1.3, cx1), min(cy0 + 0.5, cy1))
         # false ceiling outline (cove) in living areas & bedrooms
         if b.brief.ceiling != "none" and r.type in b.costs.get("ceiling_rooms", []) and cw > 1.6 and cd > 1.6:
             rect(cx0 + 0.45, cy0 + 0.45, cx1 - 0.45, cy1 - 0.45, "CEILING")

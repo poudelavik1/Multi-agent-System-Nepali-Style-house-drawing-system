@@ -21,6 +21,8 @@ rooms:
   store:       {SW: 3, S: 2, W: 2, NE: -3}
   shop:        {}            # shops are placed by road frontage, not Vastu
   parking:     {NW: 2, SE: 1, NE: -1}
+  dress:       {SW: 3, S: 2, W: 2, NW: 1, NE: -3}        # premium walk-in closet: heavy storage, like the master
+  utility:     {SE: 3, NW: 3, S: 1, W: 1, NE: -5, C: -3} # premium laundry / wash: with the kitchen (fire / water)
 
 # Main door: which end of the road-side wall is preferred, by plot facing.
 entrance:

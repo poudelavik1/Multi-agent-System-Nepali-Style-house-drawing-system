@@ -53,16 +53,19 @@ class StructureAgent(Agent):
         floor landing 1.0 m + 8 treads x 250 mm + mid landing (flight width, 0.9..1.2 m) + wall"""
         from .access import FLIGHT_TREADS, TREAD
         wall = b.rules["structure"]["wall_thickness"]
-        mid = max(0.9, min((across - wall) / 2, 1.2))
+        flight = b.rules["structure"].get("stair_min_flight", 0.9)
+        mid = max(flight, min((across - wall) / 2, 1.2))
         return 1.0 + FLIGHT_TREADS * TREAD + mid + wall
 
     @classmethod
     def stair_fits(cls, b, rect):
-        """a dog-legged stair fits this bay: long enough along its long side, and two 0.9 m flights across"""
+        """a dog-legged stair fits this bay: long enough along its long side, and two flights of the
+        minimum width (0.9 m, premium 1.0 m) side by side across it"""
         x0, y0, x1, y1 = rect
         long_, short = max(x1 - x0, y1 - y0), min(x1 - x0, y1 - y0)
         wall = b.rules["structure"]["wall_thickness"]
-        return long_ + 1e-6 >= cls.stair_need(b, short) and short - wall >= 1.8 - 1e-6
+        flight = b.rules["structure"].get("stair_min_flight", 0.9)
+        return long_ + 1e-6 >= cls.stair_need(b, short) and short - wall >= 2 * flight - 1e-6
 
     def _fit_stair(self, b, xs, ys):
         """With equal bays a small house gets bays too short for a real stair (e.g. 3.2 m where 4.4 m is needed).

@@ -102,6 +102,21 @@ class SiteAgent(Agent):
                  + (". Blank walls: " + ", ".join(blank) if blank else "."))
         x0, x1 = b.setbacks["left"], W - b.setbacks["right"]
         y0, y1 = b.setbacks["bottom"], D - b.setbacks["top"]
+        # ground coverage: on a big plot the setbacks alone can leave more than the allowed share
+        # (60% above 250 m2) -> make the house shallower at the back, as irregular plots already do
+        gc_max = next(g["max"] for g in rules["ground_coverage"] if W * D <= g["max_plot_m2"])
+        cap = gc_max * W * D
+        if (x1 - x0) * (y1 - y0) > cap + 1e-6:
+            rear = {"bottom": "top", "top": "bottom", "left": "right", "right": "left"}[main.side]
+            if rear in ("top", "bottom"):
+                cut = (y1 - y0) - cap / (x1 - x0)
+                y1, y0 = (y1 - cut, y0) if rear == "top" else (y1, y0 + cut)
+            else:
+                cut = (x1 - x0) - cap / (y1 - y0)
+                x1, x0 = (x1 - cut, x0) if rear == "right" else (x1, x0 + cut)
+            b.setbacks[rear] += cut
+            self.say(b, f"Ground coverage limit {gc_max:.0%}: house made {cut:.2f} m shallower at the back "
+                        f"({rear} side); that land stays open (garden / parking).")
         if x1 - x0 < 3 or y1 - y0 < 3:
             self.issue(b, "error", f"Buildable area {x1 - x0:.2f} x {y1 - y0:.2f} m is too small after setbacks.")
             return

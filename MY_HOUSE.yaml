@@ -30,6 +30,7 @@ neighbours:                    # the other sides
 # ---- what you want ----
 use_type: residential          # residential | mixed (shops below) | rental_flats
 style: urban                   # urban (city house) | village (verandah, balcony, back kitchen door)
+design_level: standard         # standard | premium (en-suite every bedroom, walk-in closet, laundry, 10 ft ceilings)
 municipality: kathmandu        # kathmandu (city rules) | gaupalika (village rules)
 floors: 2                      # number of full floors
 terrace_floor: true            # true = add stair cover (mumty) and open terrace on top

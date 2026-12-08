@@ -1,0 +1,45 @@
+# Premium design level - used when the brief says  design_level: premium
+# Applied ON TOP of the municipality rule file (kathmandu.yaml / gaupalika.yaml). The bylaw values
+# (setbacks, coverage, FAR, NBC 206 minimums) never get looser here; premium only asks for more.
+#
+# This is good practice for high-end houses, not a building code. Sources:
+#  [S1] Houseplans.com, "Swoon-worthy master bedrooms": in luxury plans each bedroom is served by its
+#       own bath, and a large walk-in closet is expected.
+#       https://www.houseplans.com/blog/swoon-worthy-master-bedrooms
+#  [S2] HomeGuide, "Walk-in closet dimensions": standard walk-in about 6.5-7 ft wide x 10 ft deep.
+#       https://homeguide.com/articles/walk-in-closet-dimensions
+#  [S3] Homestyler, "Room size essentials": secondary bedrooms typically 10'x10' to 11'x12'.
+#       https://www.homestyler.com/article/floorplanner/room-size-essentials
+#  [S4] Million Luxury / e-architect: about 10 ft (3.0 m) clear ceilings are the premium benchmark.
+#       https://www.millionluxury.com/news/high-ceilings-high-prices-how-ceiling-height-became-a-status-symbol-in-luxury-condos
+#       https://www.e-architect.com/articles/5-architectural-features-defining-luxury-home
+#  [S5] Fine Homebuilding / Green Building Advisor: wider flights (40"+) and the 2 x riser + tread
+#       comfort rule make stairs noticeably more comfortable.
+#       https://www.finehomebuilding.com/project-guides/framing/2-rules-comfortable-stairs
+#       https://greenbuildingadvisor.com/article/stair-design-basics
+
+overrides:                     # these replace values in the municipality rule file
+  floor_height: 3.15           # [S4] ~10'-4" floor to floor -> 3.03 m (~9'-11") clear under the slab.
+                               # Stair: 18 risers of 175 mm (NBC max 190), 2r + g = 600 mm [S5]
+  structure:
+    stair_min_flight: 1.0      # [S5] each flight at least 1.0 m wide (standard 0.9 m)
+  rooms:                       # minimum clear sizes for the extra premium rooms
+    dress:   {min_area: 4.0, min_width: 1.5}   # [S2] walk-in closet, ~5' x 9' at least
+    utility: {min_area: 3.0, min_width: 1.5}   # laundry / wash area next to the kitchen
+
+program:
+  ensuite_every_bedroom: true  # [S1] every bedroom, guest room included, gets its own toilet
+  walk_in_closet: true         # [S1][S2] dressing room / walk-in closet off the master bedroom
+  utility_room: true           # laundry / wash area off each kitchen
+
+# Preferred clear room sizes. A smaller room is still drawn (the NBC 206 minimum is the hard rule),
+# with a warning saying how far it is from the premium size.
+targets:
+  master_bed: {min_area: 14.0, min_width: 3.3}   # ~11' x 13'-6"
+  bed:        {min_area: 10.0, min_width: 3.0}   # [S3] 10' x 10' and up
+  guest_bed:  {min_area: 10.0, min_width: 3.0}
+  living:     {min_area: 16.0, min_width: 3.6}
+
+daylight_ratio: 0.25           # window area = 25% of floor area (standard "high" daylight is 20%)
+max_window_width: 3.0          # one window up to 10'-0" wide (standard 8'-0", village 6'-0")
+main_door_width: 1.2           # 4'-0" main door (standard 3'-5")

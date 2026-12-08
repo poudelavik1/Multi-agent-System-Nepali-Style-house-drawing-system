@@ -37,6 +37,7 @@ class VastuAgent(Agent):
             p0, p1 = p1, p0          # p1 = end toward preferred direction
         L = math.dist(p0, p1)
         self.door_width = 1.22 if br.style == "village" else 1.05     # village main door 4'-0"
+        self.door_width = max(self.door_width, b.premium.get("main_door_width", 0))   # premium 4'-0"
         clear = 0.45
         t1 = (L - clear) / L
         t0 = max(0.0, t1 - self.door_width / L)

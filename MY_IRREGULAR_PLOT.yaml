@@ -32,6 +32,7 @@ north_deg: 0                   # direction of north, measured clockwise from the
 
 use_type: residential
 style: urban
+design_level: standard
 municipality: kathmandu
 floors: 2
 terrace_floor: true

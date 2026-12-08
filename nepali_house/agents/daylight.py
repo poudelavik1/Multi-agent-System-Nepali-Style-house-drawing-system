@@ -8,7 +8,7 @@ from .base import Agent
 from .site import SiteAgent
 
 LIT_TYPES = {"living", "flat_living", "dining", "kitchen", "master_bed", "bed", "guest_bed", "family", "shop", "study"}
-VENT_TYPES = {"toilet"}
+VENT_TYPES = {"toilet", "utility"}
 # preference for window direction in Nepal's climate: north = soft even light, east = morning sun,
 # south = winter sun (shade it), west = hot afternoon glare
 DIR_PREF = {"N": 3, "NE": 3, "E": 3, "SE": 2, "S": 2, "NW": 1, "SW": 0, "W": 0}
@@ -82,6 +82,8 @@ class DaylightAgent(Agent):
     def post(self, b):
         x0, y0, x1, y1 = b.buildable
         ratio = self.window_ratio.get(b.brief.daylight, 0.12)
+        if b.premium.get("daylight_ratio"):            # premium design: bigger windows
+            ratio = max(ratio, b.premium["daylight_ratio"])
         g = b.grid
         well_rects = [g.cell_rect(c) for c in b.light_wells]
         eps = 1e-6
@@ -153,7 +155,8 @@ class DaylightAgent(Agent):
                 if not stretches:
                     continue
                 s0, s1 = max(stretches, key=lambda t: t[1] - t[0])
-                w = min(need_len - got, s1 - s0, 1.83 if b.brief.style == "village" else 2.4)  # max 6' / 8' each
+                w_max = b.premium.get("max_window_width", 1.83 if b.brief.style == "village" else 2.4)  # 6' / 8'
+                w = min(need_len - got, s1 - s0, w_max)
                 if w < 0.6:
                     continue
                 mid = (s0 + s1) / 2

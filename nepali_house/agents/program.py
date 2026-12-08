@@ -19,6 +19,7 @@ class ProgramAgent(Agent):
 
         if br.style == "village" and br.use_type != "mixed":
             self._village(b, frontage)
+            self._premium(b)
             self._fit(b)
             for f in range(b.n_floors):
                 self.say(b, f"{b.floor_name(f)}: " + ", ".join(r.id for r in b.rooms_on(f)))
@@ -87,6 +88,7 @@ class ProgramAgent(Agent):
         for f in range(1, b.n_floors):
             self.add(b, "stair", f, prio=1)
 
+        self._premium(b)
         self._fit(b)
         for f in range(b.n_floors):
             names = ", ".join(r.id for r in b.rooms_on(f))
@@ -126,6 +128,31 @@ class ProgramAgent(Agent):
                 self.add(b, "bed", ups[k % len(ups)], prio=3 + k)
         if br.terrace_floor:
             self.add(b, "store", top, size="half", prio=8)
+
+    def _premium(self, b):
+        """Premium design (rules/premium.yaml): en-suite toilet for every bedroom, walk-in closet off the
+        master bedroom, utility / laundry off each kitchen. Low priority, so on a tight plot these extras
+        are dropped before any bedroom is."""
+        p = b.premium.get("program", {})
+        if not p:
+            return
+        added = []
+        beds = [r for r in b.rooms if r.type in ("master_bed", "bed", "guest_bed")]
+        if p.get("ensuite_every_bedroom"):
+            for bed in beds:
+                if not any(r.attach_to == bed.id and r.type == "toilet" for r in b.rooms):
+                    self.add(b, "toilet", bed.floor, size="half", prio=6, attach_to=bed.id)
+                    added.append(f"en-suite toilet for {bed.id}")
+        if p.get("walk_in_closet"):
+            for m in [r for r in beds if r.type == "master_bed"]:
+                self.add(b, "dress", m.floor, size="half", prio=7, attach_to=m.id)
+                added.append(f"walk-in closet for {m.id}")
+        if p.get("utility_room"):
+            for k in [r for r in b.rooms if r.type == "kitchen"]:
+                self.add(b, "utility", k.floor, size="half", prio=8, attach_to=k.id)
+                added.append(f"utility / laundry next to {k.id}")
+        if added:
+            self.say(b, "Premium design: " + ", ".join(added) + ".")
 
     def _owner_unit(self, b, f, beds):
         self.add(b, "living", f, prio=1)
