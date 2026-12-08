@@ -1,0 +1,26 @@
+# 6 aana plot in Kathmandu, road on the east, family house with Vastu
+name: Sharma Niwas
+owner: Ram Sharma
+plot_kitta: "1234"
+ward: "16"
+plot_width: 11.6          # m along the road (east-west is the depth here)
+plot_depth: 16.45
+plot_area_local: "0-6-0-0 ropani"
+north_deg: 0              # north is up in the drawing
+roads:
+  - {side: right, width: 4.0}         # east side road, 4 m wide (less than 6 m RoW -> widening)
+neighbours:
+  - {side: left, note: "Mr. Thapa"}
+  - {side: top, note: "Mrs. KC"}
+  - {side: bottom, attached: true, note: "existing 2-storey"}
+use_type: residential
+floors: 2
+terrace_floor: true
+bedrooms: 3
+wants_parking: false
+vastu_mode: strict
+daylight: high
+kitchen_style: open
+ceiling: gypsum
+finish: standard
+budget_npr: 14000000      # 1.4 crore

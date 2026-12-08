@@ -1,0 +1,137 @@
+"""Orchestrator: runs the agents in order and loops on feedback until the design passes or can't improve.
+
+Site -> Structure(grid) -> Daylight(pre) -> Program -> Layout(+Vastu) -> Vastu(door) -> Daylight(windows)
+     -> Access(doors) -> CodeCheck -> Structure(check) -> Cost -> [feedback] -> Drafting + Elevation
+"""
+from pathlib import Path
+
+import yaml
+
+from .model import Brief, Building, Road, Neighbour
+from .agents.site import SiteAgent
+from .agents.structure import StructureAgent
+from .agents.daylight import DaylightAgent
+from .agents.program import ProgramAgent
+from .agents.layout import LayoutAgent
+from .agents.vastu import VastuAgent
+from .agents.access import AccessAgent
+from .agents.code_check import CodeCheckAgent
+from .agents.cost import CostAgent
+from .agents.drafting import DraftingAgent
+from .agents.elevation import ElevationAgent
+
+RULES = Path(__file__).parent / "rules"
+
+CEILING_DOWN = {"wooden": "gypsum", "gypsum": "pvc", "pvc": "none"}
+FINISH_DOWN = {"premium": "standard", "standard": "basic"}
+
+
+def load_brief(path):
+    d = yaml.safe_load(open(path, encoding="utf-8"))
+    d["roads"] = [Road(**r) for r in d.get("roads", [])]
+    d["neighbours"] = [Neighbour(**n) for n in d.get("neighbours", [])]
+    return Brief(**d)
+
+
+class Orchestrator:
+    def __init__(self, brief: Brief, max_rounds=8):
+        self.brief = brief
+        self.max_rounds = max_rounds
+        self.history = []
+        self.asked_finish, self.asked_ceiling = brief.finish, brief.ceiling
+
+    def _new_building(self):
+        b = Building(self.brief)
+        b.rules = yaml.safe_load(open(RULES / f"{self.brief.municipality}.yaml", encoding="utf-8"))
+        b.vastu = yaml.safe_load(open(RULES / "vastu.yaml", encoding="utf-8"))
+        b.costs = yaml.safe_load(open(RULES / "costs.yaml", encoding="utf-8"))
+        return b
+
+    def design_once(self, forced_full=()):
+        b = self._new_building()
+        site, struct, day = SiteAgent(), StructureAgent(), DaylightAgent()
+        site.run(b)
+        if b.errors():
+            return b
+        struct.run(b)
+        day.pre(b)
+        ProgramAgent().run(b)
+        for r in b.rooms:
+            if r.id in forced_full:
+                r.size = "full"
+        if not LayoutAgent(day).run(b):
+            return b
+        VastuAgent().run(b)
+        AccessAgent().run(b)
+        day.post(b)
+        CodeCheckAgent().run(b)
+        struct.check(b)
+        CostAgent().run(b)
+        return b
+
+    def run(self):
+        forced_full = set()
+        b = None
+        for k in range(1, self.max_rounds + 1):
+            b = self.design_once(forced_full)
+            b.log.insert(0, f"===== design round {k} =====")
+            self.history.append(b.log[:])
+            errs = b.errors()
+            if not errs:
+                b.log.append(f"[Orchestrator] Design accepted in round {k}.")
+                return b
+            changed = self._react(b, errs, forced_full)
+            self.history[-1] += [l for l in b.log if l.startswith("[Orchestrator]")]
+            if not changed:
+                b.log.append("[Orchestrator] Cannot fix remaining errors automatically - see report.")
+                return b
+        return b
+
+    def _react(self, b, errs, forced_full):
+        """Turn agent feedback into a change of the brief / program. Returns True if something changed."""
+        br = self.brief
+        say = lambda m: b.log.append(f"[Orchestrator] {m}")
+        hints = [e.fix_hint for e in errs]
+        for h in hints:
+            if h.startswith("upsize:"):
+                rid = h.split(":", 1)[1]
+                if rid not in forced_full:
+                    forced_full.add(rid)
+                    say(f"{rid} too small as half bay -> make it a full bay.")
+                    return True
+        if ("infeasible" in hints or "too_small" in hints) and b.building_height() > 10.0 and br.floors > 1:
+            br.floors -= 1
+            say(f"Above 10 m the bylaws need bigger setbacks and the plot becomes too narrow -> "
+                f"{br.floors} floors (stays under 10 m, keeps the smaller setback).")
+            return True
+        if any(h in ("infeasible",) or h.startswith(("no_place:", "access:", "needs_light:")) for h in hints):
+            if br.vastu_mode == "strict":
+                br.vastu_mode = "prefer"
+                say("Hard rules clash with strict Vastu -> relaxing Vastu to 'prefer'.")
+                return True
+            if br.bedrooms > 1:
+                br.bedrooms -= 1
+                say(f"Not enough room for every space with access & daylight -> {br.bedrooms} bedrooms.")
+                return True
+        if "over_budget" in hints:
+            if br.floors > 1:
+                br.finish, br.ceiling = self.asked_finish, self.asked_ceiling
+                br.floors -= 1
+                say(f"Still over budget -> build {br.floors} floor(s) now (future floors can be added later; "
+                    "design the columns/footings for the full height).")
+                return True
+        if "reduce_floors" in hints and br.floors > 1:
+            br.floors -= 1
+            say(f"FAR / light plane exceeded -> {br.floors} floors.")
+            return True
+        return False
+
+    def draw(self, b, out_dir):
+        out = Path(out_dir)
+        out.mkdir(parents=True, exist_ok=True)
+        path = out / f"{b.brief.name.replace(' ', '_')}.dxf"
+        dr = DraftingAgent()
+        doc = dr.run(b, str(path))
+        ElevationAgent().run(b, doc.modelspace(), origin_y=-30.0)
+        doc.saveas(str(path))
+        return path

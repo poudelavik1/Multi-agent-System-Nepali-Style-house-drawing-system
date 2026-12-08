@@ -1,0 +1,30 @@
+# Cost rates used by CostAgent (NPR per sq ft of built-up area). Planning-level only, not a contractor quote.
+# Sources (2026 web guides, update with local quotes):
+#   finish rates  : differ.blog "House Construction Cost in Nepal 2026 Complete Guide" (basic 3000-4000,
+#                   standard 4000-5500, premium 5500-8000+)
+#   ceiling rates : jadan-blog "Types of False Ceiling & Costs in Nepal" (gypsum 90-150, PVC 70-120,
+#                   wooden 300-600)
+currency: NPR
+
+finish_rate_per_sqft:        # RCC frame + masonry + finishing, per built-up sq ft
+  basic: 3500
+  standard: 4750
+  premium: 6750
+
+ceiling_rate_per_sqft:       # false ceiling add-on, per sq ft of ceiling
+  none: 0
+  pvc: 95
+  gypsum: 120
+  wooden: 450
+
+ceiling_rooms: [study, living, dining, family, master_bed, bed, guest_bed, flat_living, kitchen, shop]
+wet_room_ceiling: pvc        # toilets get PVC when any false ceiling is chosen (moisture)
+
+modular_kitchen_lump_sum:    # counters, cabinets, chimney allowance per kitchen
+  basic: 150000
+  standard: 350000
+  premium: 750000
+
+terrace_open_rate_per_sqft: 600   # waterproofing + tiles + parapet on open terrace
+light_well_rate_lump_sum: 120000  # skylight / glazed roof over a light well
+contingency: 0.10

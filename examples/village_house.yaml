@@ -1,0 +1,28 @@
+# Village house inspired by "Hari" reference drawing: front verandah + balcony, stair/toilet core at back,
+# kitchen with back door, pooja + guest room upstairs, 9 ft floors, 9"/5" walls.
+name: Hari Village Ghar
+owner: Hari Prasad
+plot_kitta: "211"
+ward: "5"
+municipality: gaupalika
+style: village
+plot_width: 12.0
+plot_depth: 17.0
+plot_area_local: "0-6-1-0 ropani"
+north_deg: 0
+roads:
+  - {side: bottom, width: 4.0}      # village road to the south
+neighbours:
+  - {side: left, note: "Ram B."}
+  - {side: right, note: "Shyam K."}
+  - {side: top, note: "khet (field)"}
+use_type: residential
+floors: 2
+terrace_floor: true
+bedrooms: 3
+vastu_mode: prefer
+daylight: high
+kitchen_style: open
+ceiling: none
+finish: basic
+budget_npr: 12000000      # 1.2 crore

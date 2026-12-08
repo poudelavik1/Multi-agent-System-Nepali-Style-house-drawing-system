@@ -1,0 +1,180 @@
+# Multi-Agent System for Nepali-Style House Drawing
+
+A Python multi-agent system that designs **Nepali residential houses** and draws them as **AutoCAD DXF**:
+floor plans for every floor, four elevations, an opening schedule, a cost estimate and a design report.
+
+Each agent is responsible for one part of the design: site and bylaws, structure, daylight, program, layout, Vastu, access,
+code check, cost, drafting and elevations. An orchestrator runs the agents in turn and **re-designs when one of them reports a problem**.
+Examples: a room is too small, Vastu clashes with the bylaws, the house is over budget, or the setbacks become larger above 10 m.
+
+It follows the **Nepal building construction standards (भवन निर्माण मापदण्ड)**: the 2072 basic standards,
+the KMC bylaws 2075 and NBC 206:2024. It also follows Vastu, daylight rules and the owner's budget.
+
+> ⚠️ **Concept design only.** Before naksa pass, a registered (NEC) engineer must check every drawing
+> against the current ward bylaws, and the structure needs an NBC 105 analysis.
+
+---
+
+## Sample output
+
+### City house: east-facing, 2 storeys + mumty, strict Vastu
+![Urban plans](docs/images/urban_east_facing_plans.png)
+![Urban elevations](docs/images/urban_east_facing_elevations.png)
+
+### Mixed use: shop on the ground floor, family above (ground floor)
+![Mixed use ground floor](docs/images/mixed_use_ground_floor.png)
+
+### Village house: front verandah, balcony, stair + toilet core, kitchen back door
+![Village plans](docs/images/village_plans.png)
+![Village elevations](docs/images/village_elevations.png)
+![Opening schedule](docs/images/village_opening_schedule.png)
+
+The DXF files and reports for these examples are in [`samples/`](samples/).
+
+---
+
+## Features
+
+| Area | What it does |
+|---|---|
+| **Road and facing** | Works out which side the road is on and the compass facing from `north_deg`. Handles corner plots. Leaves land for road widening when the road is under 6 m RoW. |
+| **Bylaws** | Road setback 1.5 m from RoW. Neighbour setback depends on height and use (1.5 / 2 / 3 / 5 m). Windows only where the setback is ≥ 1.5 m. Close or attached sides get a blank wall with columns 1 m inside. Also checks ground coverage 70/60 %, FAR, the 63.5° light plane and NBC 206 minimum room sizes and clear height. |
+| **Use type** | `residential`, `mixed` (shops along the road, a separate residents' stair, a shop godown behind) and `rental_flats` (one self-contained flat per floor) |
+| **Style** | `urban` (city house) or `village` (8' front verandah with steps, balcony above it, decorative gable, stair + toilet core at the back, kitchen with a back door, pooja room upstairs, 9 ft floors, 9" outer and 5" inner walls) |
+| **Vastu** | A 3×3 grid fixed to true north. Each room type has scores for each zone, the main door goes toward the preferred end of the road wall, and there are `strict` / `prefer` / `ignore` modes. Code and structure rules always come first. |
+| **Daylight** | Windows add up to 20 % of floor area. They prefer north and east walls, avoid the west, keep clear of columns and doors, can open onto a verandah or light well, and toilets get ventilators. A light well is added when a bay has no outside wall. |
+| **Structure** | A regular column grid (span ≤ 4.5 m) is laid out first and rooms snap to it. The stair sits in the same bay on every floor. Warnings for soft storeys (shops), stair-core torsion, plan aspect ratio and stair geometry. |
+| **Circulation** | Every floor must be one connected route from the entrance or stair, built into the solver as a flow model. The stair is entered only at its floor-level end. Door swings never clash with each other, the stair or fixtures, and doors keep 300 mm from columns. |
+| **Modern kitchen** | Open to the dining room, with an L-counter, island, sink under the window and hob |
+| **Budget** | Prices every finish (basic / standard / premium) × false ceiling (none / PVC / gypsum / wooden) combination and chooses the best one within budget. If even the cheapest is over budget, it drops a floor. |
+| **Drawing (DXF)** | Plot, road, setbacks, grid with bubbles and dash-dot centre lines, columns, double-line walls, doors with swings, windows, tags (D1, W1, V1), opening schedule, stair with UP/DN, beds, WCs, kitchen, false-ceiling outline, dimension chains in ft-in, north arrow, title block |
+| **Elevations** | Front, right, back and left, projected from the same model: windows with chajja, doors, shop shutters, verandah posts, balcony railing, gable, floor levels, parapet, mumty |
+
+---
+
+## Agents
+
+```
+Brief (YAML, or free text via Claude)
+  │
+  ▼
+SiteAgent ─► StructureAgent(grid) ─► DaylightAgent(pre) ─► ProgramAgent ─► LayoutAgent (OR-Tools CP-SAT)
+  ─► VastuAgent(main door) ─► AccessAgent(doors, stair, route) ─► DaylightAgent(windows)
+  ─► CodeCheckAgent ─► StructureAgent(check) ─► CostAgent
+  │
+  ├─ errors? ─► Orchestrator changes the brief / program and runs again
+  ▼
+DraftingAgent (plans, tags, schedule) + ElevationAgent (4 elevations) ─► DXF + report
+```
+
+| Agent | File | Job |
+|---|---|---|
+| SiteAgent | `agents/site.py` | Road side, facing, setbacks, which walls may have windows, aana conversion |
+| StructureAgent | `agents/structure.py` | Column grid (8' front bay in village style), frame checks |
+| DaylightAgent | `agents/daylight.py` | Dark bays and light wells, window sizing and placement |
+| ProgramAgent | `agents/program.py` | Rooms on each floor for the use type and style |
+| LayoutAgent | `agents/layout.py` | CP-SAT placement of all floors together: frontage, Vastu, daylight, access, connected circulation, stair end, open kitchen, stacked toilets |
+| VastuAgent | `agents/vastu.py` | Main door position and Vastu report |
+| AccessAgent | `agents/access.py` | Stair openings, clash-free doors, archways, kitchen back door, reachability, leftover space → godown / study / store |
+| CodeCheckAgent | `agents/code_check.py` | NBC 206 sizes, ground coverage, FAR, light plane, window setbacks, stair fit |
+| CostAgent | `agents/cost.py` | Finish × ceiling options, fitting the budget |
+| DraftingAgent | `agents/drafting.py` | DXF plans, tags, schedule, dimensions, title block |
+| ElevationAgent | `agents/elevation.py` | Four elevations |
+| BriefAgent (optional) | `agents/brief_llm.py` | Free-text brief → structured brief with Claude |
+
+---
+
+## Install and run
+
+```bash
+git clone https://github.com/poudelavik1/Multi-agent-System-Nepali-Style-house-drawing-system
+cd Multi-agent-System-Nepali-Style-house-drawing-system
+pip install -r requirements.txt
+
+python -m nepali_house examples/east_facing_residential.yaml -o out --png
+python -m nepali_house examples/south_facing_mixed.yaml     -o out --png
+python -m nepali_house examples/village_house.yaml          -o out --png
+```
+
+Each run writes these files to `out/`:
+- `<name>.dxf`: the drawing (metres), opens in AutoCAD / LibreCAD / BricsCAD
+- `<name>.png`: a quick preview
+- `<name>_report.md`: setbacks, the cost options table, the room list with Vastu zones, issues and the full agent log
+
+To render a zoomed preview of part of a DXF:
+
+```bash
+python tools/preview.py out/Sharma_Niwas.dxf gf.png --window -3 17 -2 19
+```
+
+To use a free-text brief (needs `pip install anthropic` and `ANTHROPIC_API_KEY`):
+
+```bash
+python -m nepali_house my_brief.txt --llm -o out
+```
+
+---
+
+## Writing a brief
+
+```yaml
+name: Sharma Niwas
+owner: Ram Sharma
+plot_width: 11.6            # m (drawing x)
+plot_depth: 16.45           # m (drawing y)
+plot_area_local: "0-6-0-0 ropani"   # cross-check with lalpurja (or "0-1-5 bigha")
+north_deg: 0                # true north, clockwise from drawing +y
+roads:
+  - {side: right, width: 4.0}         # bottom | top | left | right
+neighbours:
+  - {side: left, note: "Mr. Thapa"}
+  - {side: bottom, attached: true}    # built close: blank wall, columns 1 m inside
+use_type: residential       # residential | mixed | rental_flats
+style: urban                # urban | village
+municipality: kathmandu     # rule file in nepali_house/rules/ (kathmandu | gaupalika)
+floors: 2
+terrace_floor: true         # stair cover (mumty) + terrace
+bedrooms: 3
+vastu_mode: strict          # strict | prefer | ignore
+daylight: high              # high | normal
+kitchen_style: open         # open (modular, island) | closed
+ceiling: gypsum             # none | pvc | gypsum | wooden
+finish: standard            # basic | standard | premium
+budget_npr: 14000000        # 0 = no limit
+```
+
+---
+
+## Rules (edit the YAML, not the code)
+
+| File | Contents |
+|---|---|
+| `nepali_house/rules/kathmandu.yaml` | City rules, with sources: 2072 basic standards, KMC 2075, NBC 206:2024 |
+| `nepali_house/rules/gaupalika.yaml` | Rural / village rules: 9 ft floors, 9" outer and 5" inner walls |
+| `nepali_house/rules/vastu.yaml` | Zone scores for each room type and the main-door rule for each facing |
+| `nepali_house/rules/costs.yaml` | NPR per sq ft for each finish level, false-ceiling rates, modular kitchen allowance (2026 planning rates) |
+
+Ward and zone values (FAR, road class RoW, whether the mumty counts in building height) vary by municipality.
+Copy a rule file, edit it, and set `municipality:` in the brief.
+
+---
+
+## Limits and roadmap
+
+- The plot is rectangular, and rooms are whole bays, half bays or merged bays of the grid. There are no L-shaped rooms yet.
+- The dog-legged stair takes one bay; the checker warns when the bay is too short for comfortable risers.
+- Costs are per-sq-ft planning rates, not a BOQ.
+- The solver can return a different but equally valid layout on each run.
+- Planned: sloped (CGI / tile) roofs for hill villages, cantilever balconies with checks, section drawings, IFC export, ETABS / OpenSeesPy export of the frame.
+
+---
+
+## Changelog
+
+- **v0.3**: Village style based on a real village-house drawing: front verandah with steps, balcony above it, gable, stair + toilet core, kitchen back door, pooja room upstairs, 9 ft floors, 5" partitions. Also added opening tags with a schedule, grid dimension chains and four elevations.
+- **v0.2**: Connected circulation (flow model), stair entered only at its floor-level end, clash-free door swings, fixtures placed clear of doors, doors kept off columns, shop godown, dash-dot centre lines.
+- **v0.1**: First multi-agent pipeline: bylaws, Vastu, daylight, budget, plans and elevations.
+
+## License
+
+See [LICENSE](LICENSE).

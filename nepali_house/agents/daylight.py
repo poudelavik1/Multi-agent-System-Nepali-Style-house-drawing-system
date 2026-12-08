@@ -1,0 +1,153 @@
+"""DaylightAgent: keeps the house well lit.
+
+pre():  before layout - finds bays with no outside wall and reserves a light well if needed.
+post(): after layout  - sizes windows on outside walls (and light-well walls), prefers N/E light,
+        flags any habitable room that cannot get daylight.
+"""
+from .base import Agent
+from .site import SiteAgent
+
+LIT_TYPES = {"living", "flat_living", "dining", "kitchen", "master_bed", "bed", "guest_bed", "family", "shop", "study"}
+VENT_TYPES = {"toilet"}
+# preference for window direction in Nepal's climate: north = soft even light, east = morning sun,
+# south = winter sun (shade it), west = hot afternoon glare
+DIR_PREF = {"N": 3, "NE": 3, "E": 3, "SE": 2, "S": 2, "NW": 1, "SW": 0, "W": 0}
+
+
+class DaylightAgent(Agent):
+    name = "DaylightAgent"
+    window_ratio = {"high": 0.20, "normal": 0.12}   # window area / floor area target
+    window_height = 1.5
+    vent_size = (0.6, 0.6)
+    end_clear = 0.45      # m of solid wall kept at each end: 300 mm column + 150 mm
+
+    def pre(self, b):
+        """Find 'dark' bays: no outside wall where a window is allowed (interior bays, or bays whose only
+        outside wall is a blank boundary wall shared with a neighbour)."""
+        g = b.grid
+        dark = [c for c in g.cells()
+                if not (set(SiteAgent.edge_sides_of_cell(b, c)) & b.window_sides)]
+        b.interior_cells = dark
+        if not dark:
+            self.say(b, "Every bay has an outside wall where windows are allowed.")
+            return
+        if b.brief.daylight == "high":
+            def score(c):   # a light well that lights the most dark bays, preferably central
+                i, j = c
+                nbrs = sum((i + di, j + dj) in dark for di, dj in ((1, 0), (-1, 0), (0, 1), (0, -1)))
+                return (nbrs, -abs(i - (g.nx - 1) / 2) - abs(j - (g.ny - 1) / 2))
+            well = max(dark, key=score)
+            b.light_wells = [well]
+            self.say(b, f"{len(dark)} bay(s) can't have windows (interior or blank neighbour wall). "
+                        f"Reserving bay {well} as a light well (skylight / courtyard) through all floors.")
+        else:
+            self.say(b, f"{len(dark)} dark bay(s): only stair/toilet/store go there.")
+
+    def lit_cells(self, b):
+        """Bays where a habitable room gets daylight: allowed outside wall or next to a light well."""
+        g = b.grid
+        ok = set()
+        for c in g.cells():
+            if c in b.light_wells:
+                continue
+            i, j = c
+            if c not in b.interior_cells or any((i + di, j + dj) in b.light_wells
+                                                for di, dj in ((1, 0), (-1, 0), (0, 1), (0, -1))):
+                ok.add(c)
+        return ok
+
+    def post(self, b):
+        x0, y0, x1, y1 = b.buildable
+        ratio = self.window_ratio.get(b.brief.daylight, 0.12)
+        g = b.grid
+        well_rects = [g.cell_rect(c) for c in b.light_wells]
+        eps = 1e-6
+        for r in b.rooms:
+            if r.rect is None or r.type not in LIT_TYPES | VENT_TYPES:
+                continue
+            rx0, ry0, rx1, ry1 = r.rect
+            edges = []   # (side_name, p0, p1, onto)
+            self.window_height = 1.22 if b.brief.style == "village" else 1.5
+            outside = []
+            if abs(rx0 - x0) < eps: outside.append(("left", (rx0, ry0), (rx0, ry1), "outside"))
+            if abs(rx1 - x1) < eps: outside.append(("right", (rx1, ry0), (rx1, ry1), "outside"))
+            if abs(ry0 - y0) < eps: outside.append(("bottom", (rx0, ry0), (rx1, ry0), "outside"))
+            if abs(ry1 - y1) < eps: outside.append(("top", (rx0, ry1), (rx1, ry1), "outside"))
+            # only walls where the bylaws allow windows (road side, or neighbour side with enough setback)
+            edges = [e for e in outside if e[0] in b.window_sides]
+            opens = [(o.rect, o.type) for o in b.rooms_on(r.floor) if o.type in ("verandah", "balcony")]
+            for (wx0, wy0, wx1, wy1), onto in [(w, "light well") for w in well_rects] + opens:
+                if abs(rx1 - wx0) < eps and ry0 < wy1 and ry1 > wy0:
+                    edges.append(("right", (rx1, max(ry0, wy0)), (rx1, min(ry1, wy1)), onto))
+                if abs(rx0 - wx1) < eps and ry0 < wy1 and ry1 > wy0:
+                    edges.append(("left", (rx0, max(ry0, wy0)), (rx0, min(ry1, wy1)), onto))
+                if abs(ry1 - wy0) < eps and rx0 < wx1 and rx1 > wx0:
+                    edges.append(("top", (max(rx0, wx0), ry1), (min(rx1, wx1), ry1), onto))
+                if abs(ry0 - wy1) < eps and rx0 < wx1 and rx1 > wx0:
+                    edges.append(("bottom", (max(rx0, wx0), ry0), (min(rx1, wx1), ry0), onto))
+            if r.type == "shop":   # shop front = shutter on road side, no window needed
+                continue
+            if not edges:
+                sev = "error" if (r.type in LIT_TYPES and b.brief.daylight == "high") else "warning"
+                self.issue(b, sev, f"{r.id} ({b.floor_name(r.floor)}) has no outside wall or light well - "
+                                   "no daylight.", fix_hint=f"needs_light:{r.id}")
+                continue
+            # rank edges: compass preference, then length
+            edges.sort(key=lambda e: (DIR_PREF.get(b.side_facing[e[0]], 1) if e[3] == "outside" else
+                                      (2.5 if e[3] in ("verandah", "balcony") else 2),
+                                      abs(e[2][0] - e[1][0]) + abs(e[2][1] - e[1][1])), reverse=True)
+            area = (rx1 - rx0) * (ry1 - ry0)
+            if r.type in VENT_TYPES:
+                need_len = self.vent_size[0]
+                kind = "ventilator"
+            else:
+                need_len = ratio * area / self.window_height
+                kind = "window"
+            # put windows on the best edges until the target length is met (max 2 edges)
+            got = 0.0
+            for side, p0, p1, onto in edges[:2]:
+                # free stretch of this wall: avoid the main entrance door
+                horiz = p0[1] == p1[1]
+                k = 0 if horiz else 1
+                lo, hi = sorted((p0[k], p1[k]))
+                lo, hi = lo + self.end_clear, hi - self.end_clear
+                stretches = [(lo, hi)]
+                blockers = []
+                if r.floor == 0 and b.entrance and b.entrance.get("room") == r.id:
+                    blockers.append(b.entrance)
+                blockers += [d for d in getattr(b, "doors", []) if d["floor"] == r.floor and r.id in (d["room"], d["to"])]
+                for dd in blockers:
+                    q0, q1 = dd["p0"], dd["p1"]
+                    on = abs(q0[1 - k] - p0[1 - k]) < 1e-6 and abs(q1[1 - k] - p0[1 - k]) < 1e-6
+                    if not on:
+                        continue
+                    a, c = sorted((q0[k], q1[k]))
+                    a, c = a - 0.3, c + 0.3
+                    new = []
+                    for s0, s1 in stretches:
+                        new += [(x, y) for x, y in ((s0, min(s1, a)), (max(s0, c), s1)) if y - x > 0]
+                    stretches = new
+                if not stretches:
+                    continue
+                s0, s1 = max(stretches, key=lambda t: t[1] - t[0])
+                w = min(need_len - got, s1 - s0, 1.83 if b.brief.style == "village" else 2.4)  # max 6' / 8' each
+                if w < 0.6:
+                    continue
+                mid = (s0 + s1) / 2
+                fixed = p0[1 - k]
+                if horiz:
+                    a, c = (mid - w / 2, fixed), (mid + w / 2, fixed)
+                else:
+                    a, c = (fixed, mid - w / 2), (fixed, mid + w / 2)
+                b.windows.append({"floor": r.floor, "room": r.id, "p0": a, "p1": c, "side": side,
+                                  "dir": b.side_facing[side] if onto == "outside" else onto,
+                                  "kind": kind, "width": w})
+                got += w
+                if got >= need_len - 1e-3:
+                    break
+            if r.type in LIT_TYPES and got < need_len - 0.05:
+                self.issue(b, "warning", f"{r.id}: window {got:.2f} m wide is short of the "
+                                         f"{need_len:.2f} m target for a well-lit room.")
+        n = len([w for w in b.windows if w["kind"] == "window"])
+        self.say(b, f"Placed {n} windows ({int(ratio * 100)}% of floor area target) and "
+                    f"{len(b.windows) - n} toilet ventilators; north/east walls preferred, west avoided.")

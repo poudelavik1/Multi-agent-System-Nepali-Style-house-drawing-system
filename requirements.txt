@@ -1,0 +1,5 @@
+ezdxf>=1.3
+ortools>=9.10
+pyyaml
+matplotlib
+# optional: anthropic  (for --llm brief parsing)

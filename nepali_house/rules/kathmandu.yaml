@@ -1,0 +1,54 @@
+# Rule file: Nepal भवन निर्माण मापदण्ड, used by SiteAgent, CodeCheckAgent and StructureAgent.
+# Sources:
+#  [G2072] बस्ती विकास, सहरी योजना तथा भवन निर्माण सम्बन्धी आधारभूत मार्गदर्शन / निर्माण मापदण्ड, २०७२
+#  [KMC75] काठमाडौं महानगरपालिका भवन निर्माण मापदण्ड २०७५
+#  [NBC206] NBC 206:2024 Architectural Design Requirements (Kathmandu e-BPS amended copy)
+# Ward/zone-specific values (FAR, road class ROW) must still be checked with the municipality.
+
+municipality: Kathmandu Metropolitan City
+
+setbacks:
+  road_row_min: 6.0            # [G2072] RoW at least 3 m each side of road centre
+  road_front: 1.5              # [G2072] setback 1.5 m from RoW boundary on local roads
+  neighbour_by_height:         # [G2072] side/rear setback by building height (m) -> setback (m)
+    - {max_h: 10.0, residential: 1.5, mixed: 2.0}
+    - {max_h: 17.0, residential: 2.0, mixed: 3.0}   # non-public 2 m, public/commercial 3 m (verify by zone)
+    - {max_h: 999,  residential: 5.0, mixed: 5.0}
+  window_min: 1.5              # [KMC75] windows/doors/balcony only where setback >= 1.5 m
+  attached_column_inset: 1.0   # outer columns/footings at least 1 m inside boundary -> blank wall
+  attached_allowed_max_storeys: 3   # [G2072] joined houses only up to 3 storeys, common height
+
+ground_coverage:               # [G2072] residential
+  - {max_plot_m2: 250, max: 0.70}
+  - {max_plot_m2: 1.0e9, max: 0.60}
+far_max: 1.75                  # [G2072] national residential default; KMC zones may allow more
+light_plane_factor: 2.0        # H <= 2 * (RoW + 2 * road setback)  (63.5 deg light plane)
+
+floor_height: 3.0              # m floor-to-floor (assumed)
+slab_depth: 0.125              # m
+min_clear_height: 2.4          # [NBC206] habitable room height to bottom of slab
+parapet: 1.0                   # m, not counted for light plane check here
+mumty_height: 2.7              # m stair cover on terrace
+mumty_counts_in_height: false  # stair cover usually excluded from building height (verify with ward)
+
+rooms:                         # [NBC206] 3.2.2 minimum sizes
+  habitable: {min_area: 6.0, min_width: 2.0}
+  kitchen:   {min_area: 5.0, min_width: 1.8}
+  toilet:    {min_area: 1.98, min_width: 1.32}   # WC cubicle 1.32 x 1.5
+  puja:      {min_area: 1.5, min_width: 1.2}     # design value
+  store:     {min_area: 1.5, min_width: 1.0}     # design value
+  shop:      {min_area: 9.0, min_width: 2.4}     # design value
+  stair:     {min_area: 9.0, min_width: 2.4}     # dog-legged stair, design value
+  parking:   {min_area: 12.5, min_width: 2.5}    # car, design value
+min_door: {width: 0.9, height: 2.0}             # [NBC206] doorway
+window_to_floor_min: 0.10      # code-level daylight (design target is set by DaylightAgent)
+
+habitable_types: [study, living, master_bed, bed, guest_bed, family, dining, flat_living]
+
+structure:                     # NBC 105 / NBC 205 practice (verify with analysis)
+  max_span: 4.5                # m between column lines
+  min_span: 3.0
+  column_size: 0.30            # m square, minimum (NBC 205: 300 x 300)
+  max_plan_aspect: 3.0
+  wall_thickness: 0.23
+  analysis_required_above_storeys: 3   # soil test + seismic analysis for houses over 3 storeys

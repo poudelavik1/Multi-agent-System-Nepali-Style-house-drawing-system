@@ -1,0 +1,152 @@
+"""Shared building model. Every agent reads and edits this; no agent draws directly."""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Optional
+
+SIDES = ("bottom", "right", "top", "left")  # plot-local drawing sides
+
+
+@dataclass
+class Road:
+    side: str            # one of SIDES (drawing side of the plot)
+    width: float         # existing road width, m
+    main: bool = False   # main frontage (set by SiteAgent if not given)
+
+
+@dataclass
+class Neighbour:
+    side: str               # drawing side shared with another owner's plot
+    attached: bool = False  # True = build wall on the boundary (0 setback) -> blank wall, no windows
+    note: str = ""          # e.g. "3-storey house of Mr. X"
+
+
+@dataclass
+class Brief:
+    name: str
+    plot_width: float                    # m, along drawing x
+    plot_depth: float                    # m, along drawing y
+    roads: list[Road]
+    neighbours: list[Neighbour] = field(default_factory=list)  # sides not listed and not road = neighbour, not attached
+    north_deg: float = 0.0               # true north, clockwise from drawing +y (0 = north is up)
+    use_type: str = "residential"        # residential | mixed | rental_flats
+    style: str = "urban"                 # urban | village (front verandah + balcony, back kitchen door, 9 ft floors)
+    floors: int = 2                      # full floors (ground = 1)
+    terrace_floor: bool = True           # add top floor with stair cover (mumty), puja, open terrace
+    vastu_mode: str = "prefer"           # strict | prefer | ignore
+    bedrooms: int = 3                    # owner bedrooms (residential / mixed)
+    wants_parking: bool = False
+    # comfort, style and budget
+    daylight: str = "high"               # high = habitable rooms must have an outside wall or light well
+    kitchen_style: str = "open"          # open (modern, open to dining, island if room allows) | closed
+    ceiling: str = "gypsum"              # none | pvc | gypsum | wooden  (false ceiling)
+    finish: str = "standard"             # basic | standard | premium
+    budget_npr: float = 0.0              # 0 = no budget limit
+    municipality: str = "kathmandu"
+    owner: str = ""
+    plot_area_local: str = ""            # e.g. "5-0-0-0 ropani" for cross-check
+    plot_kitta: str = ""
+    ward: str = ""
+
+
+@dataclass
+class Issue:
+    agent: str
+    severity: str        # error | warning | info
+    message: str
+    fix_hint: str = ""   # machine-readable hint the orchestrator can act on
+
+
+@dataclass
+class Room:
+    id: str
+    type: str            # living, kitchen, dining, master_bed, bed, toilet, stair, puja, store, shop, parking, family ...
+    floor: int
+    size: str = "full"   # full = one grid bay, half = half bay
+    priority: int = 5    # 1 = must have ... 9 = drop first
+    attach_to: Optional[str] = None   # e.g. toilet attached to a bedroom
+    # filled by LayoutAgent
+    cell: Optional[tuple[int, int]] = None
+    slot: Optional[int] = None        # 0/1 for half rooms
+    rect: Optional[tuple[float, float, float, float]] = None  # x0, y0, x1, y1 (m, plot coords)
+    zone: Optional[str] = None
+    vastu_score: Optional[int] = None
+
+
+@dataclass
+class Grid:
+    xs: list[float]      # column-line x coordinates (m, plot coords)
+    ys: list[float]      # column-line y coordinates
+
+    @property
+    def nx(self): return len(self.xs) - 1
+
+    @property
+    def ny(self): return len(self.ys) - 1
+
+    def cells(self):
+        return [(i, j) for i in range(self.nx) for j in range(self.ny)]
+
+    def cell_rect(self, c):
+        i, j = c
+        return (self.xs[i], self.ys[j], self.xs[i + 1], self.ys[j + 1])
+
+    def half_rect(self, c, s):
+        x0, y0, x1, y1 = self.cell_rect(c)
+        if (y1 - y0) >= (x1 - x0):           # split across the long side
+            ym = (y0 + y1) / 2
+            return (x0, y0, x1, ym) if s == 0 else (x0, ym, x1, y1)
+        xm = (x0 + x1) / 2
+        return (x0, y0, xm, y1) if s == 0 else (xm, y0, x1, y1)
+
+
+@dataclass
+class Building:
+    brief: Brief
+    rules: dict = field(default_factory=dict)
+    vastu: dict = field(default_factory=dict)
+    # SiteAgent
+    facing: str = ""
+    side_facing: dict = field(default_factory=dict)   # drawing side -> compass
+    setbacks: dict = field(default_factory=dict)      # drawing side -> m
+    side_kind: dict = field(default_factory=dict)     # drawing side -> road | neighbour | attached
+    window_sides: set = field(default_factory=set)    # drawing sides where windows are allowed
+    interior_cells: list = field(default_factory=list)
+    buildable: Optional[tuple[float, float, float, float]] = None
+    costs: dict = field(default_factory=dict)
+    # StructureAgent
+    grid: Optional[Grid] = None
+    # DaylightAgent
+    light_wells: list = field(default_factory=list)   # grid cells kept open to sky on all floors
+    windows: list = field(default_factory=list)       # dicts: floor, room, p0, p1, outward(side), kind
+    cost: dict = field(default_factory=dict)          # CostAgent breakdown
+    # ProgramAgent / LayoutAgent
+    rooms: list[Room] = field(default_factory=list)
+    entrance: dict = field(default_factory=dict)      # {"room": id, "side": ..., "point": (x,y), "note": ...}
+    # all agents
+    issues: list[Issue] = field(default_factory=list)
+    log: list[str] = field(default_factory=list)
+
+    @property
+    def n_floors(self):
+        return self.brief.floors + (1 if self.brief.terrace_floor else 0)
+
+    def floor_name(self, f):
+        if self.brief.terrace_floor and f == self.n_floors - 1:
+            return "TERRACE FLOOR"
+        return ["GROUND FLOOR", "FIRST FLOOR", "SECOND FLOOR", "THIRD FLOOR", "FOURTH FLOOR"][f]
+
+    def building_height(self):
+        r = self.rules
+        h = self.brief.floors * r["floor_height"]
+        counts = r.get("mumty_counts_in_height", False)
+        return h + (r.get("mumty_height", 0) if (self.brief.terrace_floor and counts) else 0)
+
+    def rooms_on(self, f):
+        return [r for r in self.rooms if r.floor == f]
+
+    def add_issue(self, agent, severity, message, fix_hint=""):
+        self.issues.append(Issue(agent, severity, message, fix_hint))
+
+    def errors(self):
+        return [i for i in self.issues if i.severity == "error"]

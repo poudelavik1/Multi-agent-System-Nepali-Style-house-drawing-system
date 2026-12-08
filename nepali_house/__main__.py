@@ -1,0 +1,39 @@
+"""python -m nepali_house examples/south_facing_mixed.yaml -o out"""
+import argparse
+import sys
+from pathlib import Path
+
+from .orchestrator import Orchestrator, load_brief
+from .report import write_report, render_png
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description="Multi-agent Nepali house plan generator")
+    ap.add_argument("brief", help="brief YAML file (or a .txt description with --llm)")
+    ap.add_argument("-o", "--out", default="out")
+    ap.add_argument("--llm", action="store_true", help="parse a free-text brief with Claude (needs ANTHROPIC_API_KEY)")
+    ap.add_argument("--png", action="store_true", help="also render PNG previews")
+    a = ap.parse_args(argv)
+    if a.llm:
+        from .agents.brief_llm import BriefAgent
+        brief = BriefAgent().run(Path(a.brief).read_text(encoding="utf-8"))
+    else:
+        brief = load_brief(a.brief)
+    orch = Orchestrator(brief)
+    b = orch.run()
+    for line in b.log:
+        print(line)
+    rep = write_report(b, orch, a.out)
+    if any(r.rect is None for r in b.rooms):
+        print(f"\nNo valid layout - nothing drawn. See {rep}")
+        return 1
+    dxf = orch.draw(b, a.out)
+    print(f"\nDXF: {dxf}\nReport: {rep}")
+    if a.png:
+        for p in render_png(dxf, a.out):
+            print(f"PNG: {p}")
+    return 1 if b.errors() else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

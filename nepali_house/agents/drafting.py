@@ -1,0 +1,742 @@
+"""DraftingAgent: turns the building model into a DXF drawing set (metres). Opens in AutoCAD / LibreCAD."""
+import math
+
+import ezdxf
+from ezdxf.enums import TextEntityAlignment
+
+from .base import Agent
+from ..units import ft_in
+
+NICE = {"living": "LIVING ROOM", "flat_living": "LIVING CUM DINING", "dining": "DINING", "kitchen": "KITCHEN",
+        "master_bed": "MASTER BED", "bed": "BED ROOM", "guest_bed": "GUEST BED", "family": "FAMILY ROOM",
+        "toilet": "TOILET", "puja": "PUJA", "store": "STORE", "shop": "SHOP", "parking": "PARKING",
+        "stair": "STAIR", "godown": "SHOP GODOWN", "study": "STUDY / MULTIPURPOSE", "lobby": "LOBBY", "passage": "PASSAGE", "open_terrace": "OPEN TERRACE", "verandah": "VERANDAH", "balcony": "OPEN BALCONY"}
+LAYERS = {"PLOT": 7, "SETBACK": 3, "ROAD": 8, "GRID": 8, "COLUMN": 1, "WALL": 7, "DOOR": 4, "WINDOW": 5,
+          "FURNITURE": 6, "CEILING": 30, "TEXT": 7, "DIM": 2, "STAIR": 7, "TITLE": 7}
+HT = 0.10   # half wall thickness (230 mm wall => 0.115, draw 0.115)
+OPEN = {"verandah", "balcony"}
+
+
+def subtract(lo, hi, cuts):
+    """[lo,hi] minus list of (a,b) intervals -> list of intervals"""
+    segs = [(lo, hi)]
+    for a, b_ in cuts:
+        a, b_ = min(a, b_), max(a, b_)
+        nxt = []
+        for s0, s1 in segs:
+            if b_ <= s0 or a >= s1:
+                nxt.append((s0, s1))
+                continue
+            if a > s0: nxt.append((s0, a))
+            if b_ < s1: nxt.append((b_, s1))
+        segs = nxt
+    return [s for s in segs if s[1] - s[0] > 1e-4]
+
+
+class DraftingAgent(Agent):
+    name = "DraftingAgent"
+
+    def run(self, b, path):
+        self.ht = b.rules["structure"]["wall_thickness"] / 2
+        self.hi = b.rules["structure"].get("internal_wall_thickness", 2 * self.ht) / 2
+        self._make_schedule(b)
+        doc = ezdxf.new("R2010", setup=True)
+        doc.header["$INSUNITS"] = 6   # metres
+        doc.header["$LTSCALE"] = 1.0
+        doc.header["$PSLTSCALE"] = 0
+        for n, c in LAYERS.items():
+            doc.layers.add(n, color=c)
+        doc.layers.get("SETBACK").dxf.linetype = "DASHED"
+        doc.layers.get("GRID").dxf.linetype = "CENTER"
+        doc.layers.get("CEILING").dxf.linetype = "DASHED"
+        msp = doc.modelspace()
+        br = b.brief
+        gap = 8.0
+        pitch = br.plot_width + gap
+        for f in range(b.n_floors):
+            self.draw_floor(b, msp, f, dx=f * pitch)
+        self.title_block(b, msp, 0, -9.0, b.n_floors * pitch - gap)
+        self.schedule_table(msp, b.n_floors * pitch + 1.0, br.plot_depth)
+        doc.saveas(path)
+        self.say(b, f"DXF written: {path}")
+        return doc
+
+    # ------------------------------------------------------------------------------------------
+    def T(self, msp, s, x, y, h=0.22, layer="TEXT", align=TextEntityAlignment.MIDDLE_CENTER, rot=0):
+        t = msp.add_text(s, height=h, dxfattribs={"layer": layer, "rotation": rot})
+        t.set_placement((x, y), align=align)
+
+    def L(self, msp, p, q, layer="WALL"):
+        msp.add_line(p, q, dxfattribs={"layer": layer})
+
+    def draw_floor(self, b, msp, f, dx):
+        br, g = b.brief, b.grid
+        W, D = br.plot_width, br.plot_depth
+        top_floor = br.terrace_floor and f == b.n_floors - 1
+        off = lambda p: (p[0] + dx, p[1])
+
+        # plot, setback, roads
+        msp.add_lwpolyline([off(p) for p in [(0, 0), (W, 0), (W, D), (0, D)]], close=True,
+                           dxfattribs={"layer": "PLOT", "const_width": 0.03})
+        x0, y0, x1, y1 = b.buildable
+        msp.add_lwpolyline([off(p) for p in [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]], close=True,
+                           dxfattribs={"layer": "SETBACK"})
+        for side in ("bottom", "top", "left", "right"):
+            k = b.side_kind.get(side, "")
+            road = next((r for r in br.roads if r.side == side), None)
+            sb = b.setbacks[side]
+            label = f"{'ROAD' if road else k.upper()} SIDE ({b.side_facing[side]}) - SETBACK {sb:.2f} m"
+            if road:
+                rw = road.width
+                pts = {"bottom": [(0, -rw), (W, -rw), (W, 0), (0, 0)], "top": [(0, D), (W, D), (W, D + rw), (0, D + rw)],
+                       "left": [(-rw, 0), (0, 0), (0, D), (-rw, D)], "right": [(W, 0), (W + rw, 0), (W + rw, D), (W, D)]}[side]
+                msp.add_lwpolyline([off(p) for p in pts], close=True, dxfattribs={"layer": "ROAD"})
+                cx = sum(p[0] for p in pts) / 4
+                cy = sum(p[1] for p in pts) / 4
+                self.T(msp, f"{rw:.1f} m WIDE ROAD", cx + dx, cy, 0.3, "ROAD",
+                       rot=90 if side in ("left", "right") else 0)
+            if not road and k:
+                lx, ly, rot = {"bottom": (W / 2, sb / 2, 0), "top": (W / 2, D - sb / 2, 0),
+                               "left": (sb / 2, D / 2, 90), "right": (W - sb / 2, D / 2, 90)}[side]
+                nb = next((n for n in br.neighbours if n.side == side), None)
+                txt = "NEIGHBOUR" + (f" ({nb.note})" if nb and nb.note else "") + \
+                      (" - BLANK WALL" if side not in b.window_sides else "")
+                self.T(msp, txt, lx + dx, ly, 0.16, "SETBACK", rot=rot)
+            else:
+                lx, ly, rot = {"bottom": (W / 2, sb / 2, 0), "top": (W / 2, D - sb / 2, 0),
+                               "left": (sb / 2, D / 2, 90), "right": (W - sb / 2, D / 2, 90)}[side]
+                self.T(msp, label, lx + dx, ly, 0.16, "SETBACK", rot=rot)
+
+        # grid / centre lines: dash-dot, extended past the building, bubbles at both ends
+        ext, rb = 2.9, 0.35
+        cl = {"layer": "GRID", "linetype": "CENTER", "ltscale": 0.12, "color": 1}
+        for k, x in enumerate(g.xs):
+            msp.add_line(off((x, y0 - ext)), off((x, y1 + ext)), dxfattribs=cl)
+            for yy in (y1 + ext + rb,):
+                msp.add_circle(off((x, yy)), rb, dxfattribs={"layer": "GRID"})
+                self.T(msp, chr(65 + k), x + dx, yy, 0.28, "GRID")
+        for k, y in enumerate(g.ys):
+            msp.add_line(off((x0 - ext, y)), off((x1 + ext, y)), dxfattribs=cl)
+            for xx in (x0 - ext - rb,):
+                msp.add_circle(off((xx, y)), rb, dxfattribs={"layer": "GRID"})
+                self.T(msp, str(k + 1), xx + dx, y, 0.28, "GRID")
+
+        rooms = [r for r in b.rooms_on(f) if r.rect]
+        doors = [d for d in getattr(b, "doors", []) if d["floor"] == f]
+        wins = [w for w in b.windows if w["floor"] == f]
+        opens = [o for o in getattr(b, "open_edges", []) if o["floor"] == f]
+        ent = b.entrance if f == 0 else None
+
+        # openings per room edge: (room_id, axis, coord) -> list of intervals
+        def cuts_for(r, axis, c):
+            out = []
+            for d in doors:
+                if d["room"] == r.id or d["to"] == r.id:
+                    out += self._match(d["p0"], d["p1"], axis, c)
+            for w in wins:
+                if w["room"] == r.id:
+                    out += self._match(w["p0"], w["p1"], axis, c)
+            for o in opens:
+                if r.id in o["rooms"]:
+                    out += self._match(*o["seg"], axis, c)
+            if ent and ent["room"] == r.id:
+                out += self._match(ent["p0"], ent["p1"], axis, c)
+            if r.type == "shop":   # whole road side is shutter
+                for rd in br.roads:
+                    seg = self._room_side_seg(r, rd.side)
+                    if seg:
+                        out += self._match(seg[0], seg[1], axis, c)
+            return out
+
+        ht = self.ht
+        if not top_floor:
+            # outer wall face around the whole footprint, cut at openings on the perimeter
+            for r in rooms:
+                if r.type in OPEN:
+                    continue
+                for side in ("bottom", "top", "left", "right"):
+                    seg = self._perimeter_seg(b, r, side)
+                    if not seg:
+                        continue
+                    self._wall_line(msp, r, seg, side, +ht, cuts_for, dx, extend=True, b=b)
+        for r in rooms:
+            if r.type == "open_terrace":
+                continue
+            for side in ("bottom", "top", "left", "right"):
+                seg = self._room_side_seg(r, side)
+                on_perim = self._perimeter_seg(b, r, side) is not None
+                if r.type in OPEN and on_perim:
+                    continue                       # verandah / balcony: open on the outside
+                h = ht if on_perim else self.hi    # 9" outer wall, 5" partition in village style
+                self._wall_line(msp, r, seg, side, -h, cuts_for, dx)
+                if top_floor:      # enclosed rooms on terrace: both faces
+                    self._wall_line(msp, r, seg, side, +h, cuts_for, dx)
+        for r in rooms:
+            if r.type == "verandah":
+                self._steps(b, msp, r, dx)
+            elif r.type == "balcony":
+                self._railing(b, msp, r, dx)
+        if top_floor:  # parapet
+            for d_ in (0, 0.115):
+                msp.add_lwpolyline([off(p) for p in [(x0 + d_, y0 + d_), (x1 - d_, y0 + d_), (x1 - d_, y1 - d_),
+                                                     (x0 + d_, y1 - d_)]], close=True, dxfattribs={"layer": "WALL"})
+
+        # light wells
+        for c in b.light_wells:
+            lx0, ly0, lx1, ly1 = g.cell_rect(c)
+            msp.add_lwpolyline([off(p) for p in [(lx0 + ht, ly0 + ht), (lx1 - ht, ly0 + ht), (lx1 - ht, ly1 - ht),
+                                                 (lx0 + ht, ly1 - ht)]], close=True, dxfattribs={"layer": "WALL"})
+            self.L(msp, off((lx0 + ht, ly0 + ht)), off((lx1 - ht, ly1 - ht)), "WINDOW")
+            self.L(msp, off((lx0 + ht, ly1 - ht)), off((lx1 - ht, ly0 + ht)), "WINDOW")
+            self.T(msp, "LIGHT WELL" if not top_floor else "SKYLIGHT", (lx0 + lx1) / 2 + dx, (ly0 + ly1) / 2, 0.22)
+
+        # columns
+        cs = b.rules["structure"]["column_size"] / 2
+        for x in g.xs:
+            for y in g.ys:
+                if top_floor and not self._column_needed_on_terrace(b, x, y, rooms):
+                    continue
+                pts = [off(p) for p in [(x - cs, y - cs), (x + cs, y - cs), (x + cs, y + cs), (x - cs, y + cs)]]
+                h = msp.add_hatch(color=1, dxfattribs={"layer": "COLUMN"})
+                h.paths.add_polyline_path(pts, is_closed=True)
+                msp.add_lwpolyline(pts, close=True, dxfattribs={"layer": "COLUMN"})
+
+        # windows (3 lines), doors (leaf + arc), open kitchen edge (beam line), entrance
+        for w in wins:
+            self._window(msp, w, dx)
+        for d in doors:
+            self._door(b, msp, d, dx)
+        for o in opens:
+            p, q = o["seg"]
+            msp.add_line(off(p), off(q), dxfattribs={"layer": "CEILING"})
+        if ent:
+            self._door(b, msp, ent, dx)
+            mx, my = (ent["p0"][0] + ent["p1"][0]) / 2, (ent["p0"][1] + ent["p1"][1]) / 2
+            nvec = {"bottom": (0, -1), "top": (0, 1), "left": (-1, 0), "right": (1, 0)}[ent["side"]]
+            self.T(msp, "MAIN ENTRANCE", mx + nvec[0] * 1.6 + dx, my + nvec[1] * 1.6, 0.2, "DOOR",
+                   rot=90 if nvec[0] else 0)
+
+        # room contents and labels
+        for r in rooms:
+            self._contents(b, msp, r, dx, top_floor)
+
+        # floor title + north arrow
+        self.T(msp, b.floor_name(f) + " PLAN", W / 2 + dx, -2.2 if not any(rd.side == "bottom" for rd in br.roads)
+               else -max(rd.width for rd in br.roads if rd.side == "bottom") - 1.2, 0.45)
+        self._grid_chains(msp, b, dx)
+        if f == 0:
+            self._north(msp, W + 2.5 + dx - 1.0, D + 2.0, b.brief.north_deg)
+            self._dims(msp, b, dx)
+
+    # ---- geometry helpers -------------------------------------------------------------------
+    @staticmethod
+    def _match(p0, p1, axis, c, eps=1e-6):
+        """interval of opening p0-p1 if it lies on the line axis=c ('x' = vertical line x=c)."""
+        if axis == "x" and abs(p0[0] - c) < eps and abs(p1[0] - c) < eps:
+            return [(p0[1], p1[1])]
+        if axis == "y" and abs(p0[1] - c) < eps and abs(p1[1] - c) < eps:
+            return [(p0[0], p1[0])]
+        return []
+
+    @staticmethod
+    def _room_side_seg(r, side):
+        x0, y0, x1, y1 = r.rect
+        return {"bottom": ((x0, y0), (x1, y0)), "top": ((x0, y1), (x1, y1)),
+                "left": ((x0, y0), (x0, y1)), "right": ((x1, y0), (x1, y1))}[side]
+
+    def _perimeter_seg(self, b, r, side):
+        x0, y0, x1, y1 = b.buildable
+        seg = self._room_side_seg(r, side)
+        (px, py), (qx, qy) = seg
+        e = 1e-6
+        if side == "bottom" and abs(py - y0) < e: return seg
+        if side == "top" and abs(py - y1) < e: return seg
+        if side == "left" and abs(px - x0) < e: return seg
+        if side == "right" and abs(px - x1) < e: return seg
+        return None
+
+    def _wall_line(self, msp, r, seg, side, offset, cuts_for, dx, extend=False, b=None):
+        """Draw one face of the wall on a room edge. offset<0 = inside face, >0 = outside face."""
+        (px, py), (qx, qy) = seg
+        out = {"bottom": (0, -1), "top": (0, 1), "left": (-1, 0), "right": (1, 0)}[side]
+        if py == qy:   # horizontal
+            lo, hi = min(px, qx), max(px, qx)
+            ins = abs(offset)
+            if offset < 0:
+                lo, hi = lo + ins, hi - ins
+            elif extend:
+                x0, _, x1, _ = b.buildable
+                if abs(lo - x0) < 1e-6: lo -= ins
+                if abs(hi - x1) < 1e-6: hi += ins
+            cuts = cuts_for(r, "y", py)
+            y = py + out[1] * offset
+            for a, c in subtract(lo, hi, cuts):
+                self.L(msp, (a + dx, y), (c + dx, y))
+            for a, c in cuts:   # jambs
+                for xx in (a, c):
+                    if lo - 1e-6 <= xx <= hi + 1e-6:
+                        self.L(msp, (xx + dx, py - ins), (xx + dx, py + ins))
+        else:
+            lo, hi = min(py, qy), max(py, qy)
+            ins = abs(offset)
+            if offset < 0:
+                lo, hi = lo + ins, hi - ins
+            elif extend:
+                _, y0, _, y1 = b.buildable
+                if abs(lo - y0) < 1e-6: lo -= ins
+                if abs(hi - y1) < 1e-6: hi += ins
+            cuts = cuts_for(r, "x", px)
+            x = px + out[0] * offset
+            for a, c in subtract(lo, hi, cuts):
+                self.L(msp, (x + dx, a), (x + dx, c))
+            for a, c in cuts:
+                for yy in (a, c):
+                    if lo - 1e-6 <= yy <= hi + 1e-6:
+                        self.L(msp, (px - ins + dx, yy), (px + ins + dx, yy))
+
+    def _column_needed_on_terrace(self, b, x, y, rooms):
+        for r in rooms:
+            if r.type in ("open_terrace",):
+                continue
+            x0, y0, x1, y1 = r.rect
+            if x0 - 1e-6 <= x <= x1 + 1e-6 and y0 - 1e-6 <= y <= y1 + 1e-6:
+                return True
+        return False
+
+    def _window(self, msp, w, dx):
+        (px, py), (qx, qy) = w["p0"], w["p1"]
+        for o in (-self.ht, 0, self.ht):
+            if px == qx:
+                self.L(msp, (px + o + dx, py), (qx + o + dx, qy), "WINDOW")
+            else:
+                self.L(msp, (px + dx, py + o), (qx + dx, qy + o), "WINDOW")
+        tag = self.tag.get(id(w), "W")
+        mx, my = (px + qx) / 2, (py + qy) / 2
+        nv = {"bottom": (0, -1), "top": (0, 1), "left": (-1, 0), "right": (1, 0)}[w["side"]]
+        if w["dir"] in ("light well", "verandah", "balcony"):
+            nv = (-nv[0], -nv[1])          # tag inside the room
+        self._tag(msp, tag, mx + nv[0] * 0.55 + dx, my + nv[1] * 0.55, "WINDOW")
+
+    def _door(self, b, msp, d, dx):
+        """Leaf + 90 deg swing, as chosen by AccessAgent (clash-free)."""
+        if "hinge" not in d:
+            return
+        h, leaf = d["hinge"], d["leaf"]
+        w = ((leaf[0] - h[0]) ** 2 + (leaf[1] - h[1]) ** 2) ** 0.5
+        self.L(msp, (h[0] + dx, h[1]), (leaf[0] + dx, leaf[1]), "DOOR")
+        msp.add_arc((h[0] + dx, h[1]), w, d["start"], d["end"], dxfattribs={"layer": "DOOR"})
+        t = self.tag.get(id(d))
+        if t:   # tag just beyond the swing, on the leaf side
+            bx0, by0, bx1, by1 = d["box"]
+            cx, cy = (bx0 + bx1) / 2, (by0 + by1) / 2
+            self._tag(msp, t, cx + (cx - h[0]) * 0.9 + dx, cy + (cy - h[1]) * 0.9, "DOOR")
+
+    def _contents(self, b, msp, r, dx, top_floor):
+        x0, y0, x1, y1 = r.rect
+        ht = self.ht
+        cx0, cy0, cx1, cy1 = x0 + ht, y0 + ht, x1 - ht, y1 - ht
+        cw, cd = cx1 - cx0, cy1 - cy0
+        mx, my = (x0 + x1) / 2 + dx, (y0 + y1) / 2
+        F = "FURNITURE"
+        rect = lambda a, b_, c, d, layer=F: msp.add_lwpolyline(
+            [(a + dx, b_), (c + dx, b_), (c + dx, d), (a + dx, d)], close=True, dxfattribs={"layer": layer})
+
+        if r.type == "stair":
+            self._stair(msp, b, r, dx, up=not top_floor)
+        elif r.type == "kitchen":
+            self._kitchen(b, msp, r, dx)
+        elif r.type in ("master_bed", "bed", "guest_bed"):
+            self._bed(b, msp, r, dx, (cx0, cy0, cx1, cy1))
+        elif r.type == "toilet":
+            self._toilet(b, msp, r, dx, (cx0, cy0, cx1, cy1))
+        elif r.type == "shop":
+            pass
+        # false ceiling outline (cove) in living areas & bedrooms
+        if b.brief.ceiling != "none" and r.type in b.costs.get("ceiling_rooms", []) and cw > 1.6 and cd > 1.6:
+            rect(cx0 + 0.45, cy0 + 0.45, cx1 - 0.45, cy1 - 0.45, "CEILING")
+
+        if r.type in ("passage",) and min(cw, cd) < 1.0:
+            return
+        name = NICE.get(r.type, r.type.upper())
+        if r.type == "kitchen" and b.brief.kitchen_style == "open":
+            name = "MODULAR KITCHEN"
+        sz = f"{ft_in(x1 - x0)} x {ft_in(y1 - y0)}"
+        ty = my - 0.35 if r.type in ("master_bed", "bed", "guest_bed") else my
+        if r.type == "stair":
+            from .access import stair_geometry
+            mh = stair_geometry(b, r)["mid_half"]
+            mx, ty = (mh[0] + mh[2]) / 2 + dx, (mh[1] + mh[3]) / 2
+        self.T(msp, name, mx, ty + 0.2, 0.2)
+        if r.type not in ("passage", "open_terrace"):
+            self.T(msp, sz, mx, ty - 0.1, 0.15)
+        extra = []
+        if b.brief.vastu_mode != "ignore" and r.zone and r.type not in ("passage", "open_terrace", "shop", "lobby"):
+            extra.append(f"[{r.zone}]")
+        if b.brief.ceiling != "none" and r.type in b.costs.get("ceiling_rooms", []):
+            extra.append(f"{b.brief.ceiling.upper()} F.C.")
+        elif b.brief.ceiling != "none" and r.type == "toilet":
+            extra.append("PVC F.C.")
+        if extra:
+            self.T(msp, " ".join(extra), mx, ty - 0.35, 0.13)
+
+    # ---- village elements ---------------------------------------------------------------
+    def _steps(self, b, msp, r, dx):
+        """3 steps of 300 mm in front of the verandah on the road side (like the reference)"""
+        main = next(x for x in b.brief.roads if x.main).side
+        x0, y0, x1, y1 = r.rect
+        for k in (1, 2, 3):
+            o = 0.3 * k
+            pts = {"bottom": [(x0 - o, y0), (x0 - o, y0 - o), (x1 + o, y0 - o), (x1 + o, y0)],
+                   "top": [(x0 - o, y1), (x0 - o, y1 + o), (x1 + o, y1 + o), (x1 + o, y1)],
+                   "left": [(x0, y0 - o), (x0 - o, y0 - o), (x0 - o, y1 + o), (x0, y1 + o)],
+                   "right": [(x1, y0 - o), (x1 + o, y0 - o), (x1 + o, y1 + o), (x1, y1 + o)]}[main]
+            msp.add_lwpolyline([(p[0] + dx, p[1]) for p in pts], dxfattribs={"layer": "WALL"})
+        mx, my = (x0 + x1) / 2, (y0 + y1) / 2
+        lab = {"bottom": (mx, y0 - 0.6), "top": (mx, y1 + 0.6), "left": (x0 - 0.6, my), "right": (x1 + 0.6, my)}[main]
+        self.T(msp, "STEPS", lab[0] + dx, lab[1], 0.13, rot=90 if main in ("left", "right") else 0)
+
+    def _railing(self, b, msp, r, dx):
+        """balcony railing on the open (perimeter) edges"""
+        for side in ("bottom", "top", "left", "right"):
+            seg = self._perimeter_seg(b, r, side)
+            if not seg:
+                continue
+            (px, py), (qx, qy) = seg
+            for o in (0.03, 0.10):
+                if py == qy:
+                    yy = py + (o if side == "bottom" else -o)
+                    self.L(msp, (px + dx, yy), (qx + dx, yy), "WALL")
+                else:
+                    xx = px + (o if side == "left" else -o)
+                    self.L(msp, (xx + dx, py), (xx + dx, qy), "WALL")
+
+    # ---- opening tags + schedule ------------------------------------------------------------
+    def _make_schedule(self, b):
+        """Group doors / windows by size -> D1.., W1.., V1 tags (main door = D1)."""
+        self.tag = {}
+        rows = []
+        doors = [d for d in getattr(b, "doors", [])]
+        groups = {}
+        for d in doors:
+            w = round(((d["p1"][0] - d["p0"][0]) ** 2 + (d["p1"][1] - d["p0"][1]) ** 2) ** 0.5 / 0.05) * 0.05
+            groups.setdefault(w, []).append(d)
+        n = 1
+        if b.entrance and "p0" in b.entrance:
+            w = ((b.entrance["p1"][0] - b.entrance["p0"][0]) ** 2 + (b.entrance["p1"][1] - b.entrance["p0"][1]) ** 2) ** 0.5
+            self.tag[id(b.entrance)] = "D1"
+            rows.append(("D1", "Door (main)", 1, f"{ft_in(w)} X 7'-0\"", "Wood, panelled"))
+            n = 2
+        for w in sorted(groups, reverse=True):
+            t = f"D{n}"
+            for d in groups[w]:
+                self.tag[id(d)] = t
+            back = any(d.get("kind") == "back" for d in groups[w])
+            rows.append((t, "Door" + (" (back)" if back else ""), len(groups[w]), f"{ft_in(w)} X 7'-0\"", "Wood"))
+            n += 1
+        wh = 1.22 if b.brief.style == "village" else 1.5
+        wins = [w for w in b.windows if w["kind"] == "window"]
+        groups = {}
+        for w in wins:
+            groups.setdefault(round(w["width"] / 0.15) * 0.15, []).append(w)
+        for k, wd in enumerate(sorted(groups, reverse=True), 1):
+            for w in groups[wd]:
+                self.tag[id(w)] = f"W{k}"
+            rows.append((f"W{k}", "Window", len(groups[wd]), f"{ft_in(wd)} X {ft_in(wh)}", "Wood-Glass"))
+        vents = [w for w in b.windows if w["kind"] == "ventilator"]
+        for w in vents:
+            self.tag[id(w)] = "V1"
+        if vents:
+            rows.append(("V1", "Ventilation", len(vents), "2'-0\" X 1'-6\"", "Wood-Glass, louvred"))
+        self.schedule = rows
+
+    def _tag(self, msp, text, x, y, layer):
+        msp.add_circle((x, y), 0.24, dxfattribs={"layer": layer})
+        self.T(msp, text, x, y, 0.16, layer)
+
+    def schedule_table(self, msp, x, y):
+        cols = [("S.No.", 1.0), ("Particulars", 3.2), ("Tag", 1.1), ("Nos.", 1.0), ("Size", 3.4), ("Remarks", 3.4)]
+        rh = 0.55
+        W = sum(c[1] for c in cols)
+        rows = [tuple(c[0] for c in cols)] + [(str(i), r[1], r[0], str(r[2]), r[3], r[4])
+                                              for i, r in enumerate(self.schedule, 1)]
+        self.T(msp, "OPENING SCHEDULE", x + W / 2, y + 0.6, 0.35)
+        for i, row in enumerate(rows):
+            yy = y - i * rh
+            msp.add_line((x, yy), (x + W, yy), dxfattribs={"layer": "TITLE"})
+            cx = x
+            for (name, w), val in zip(cols, row):
+                self.T(msp, val, cx + w / 2, yy - rh / 2, 0.2, "TITLE")
+                cx += w
+        yb = y - len(rows) * rh
+        msp.add_line((x, yb), (x + W, yb), dxfattribs={"layer": "TITLE"})
+        cx = x
+        for name, w in cols + [("", 0)]:
+            msp.add_line((cx, y), (cx, yb), dxfattribs={"layer": "TITLE"})
+            cx += w
+
+    def _grid_chains(self, msp, b, dx):
+        """grid-to-grid dimension chains above and left of every plan (ft-in)"""
+        g = b.grid
+        x0, y0, x1, y1 = b.buildable
+        ov = {"dimtxt": 0.17, "dimasz": 0.12, "dimexe": 0.05, "dimexo": 0.1}
+        ytop = y1 + 1.4
+        for a, c in zip(g.xs, g.xs[1:]):
+            d = msp.add_linear_dim(base=(a + dx, ytop), p1=(a + dx, y1), p2=(c + dx, y1), dimstyle="EZDXF",
+                                   override=ov, dxfattribs={"layer": "DIM"}, text=ft_in(c - a))
+            d.render()
+        xl = x0 - 1.4
+        for a, c in zip(g.ys, g.ys[1:]):
+            d = msp.add_linear_dim(base=(xl + dx, a), p1=(x0 + dx, a), p2=(x0 + dx, c), angle=90, dimstyle="EZDXF",
+                                   override=ov, dxfattribs={"layer": "DIM"}, text=ft_in(c - a))
+            d.render()
+
+    # ---- fixtures that keep clear of door swings -------------------------------------------
+    def _swings(self, b, r):
+        from .access import clear_zone
+        boxes = []
+        for d in list(getattr(b, "doors", [])) + ([b.entrance] if b.entrance and r.floor == 0 else []):
+            if d.get("floor", 0) == r.floor and "box" in d:
+                boxes += [d["box"], clear_zone(d["p0"], d["p1"], 0.6)]
+        for o in getattr(b, "open_edges", []):
+            if o["floor"] == r.floor and r.id in o["rooms"]:
+                boxes.append(clear_zone(*o["seg"], 0.8))
+        return boxes
+
+    def _free(self, box, blocked):
+        from .access import overlap
+        return not any(overlap(box, z) for z in blocked)
+
+    def _rect(self, msp, box, dx, layer="FURNITURE"):
+        a, b_, c, d = box
+        msp.add_lwpolyline([(a + dx, b_), (c + dx, b_), (c + dx, d), (a + dx, d)], close=True,
+                           dxfattribs={"layer": layer})
+
+    def _toilet(self, b, msp, r, dx, clear):
+        """WC (0.45 x 0.7 incl. front space 0.6) and basin in corners not swept by the door"""
+        cx0, cy0, cx1, cy1 = clear
+        blocked = self._swings(b, r)
+        corners = [(cx0, cy0, 1, 1), (cx1, cy0, -1, 1), (cx0, cy1, 1, -1), (cx1, cy1, -1, -1)]
+        vertical = (cy1 - cy0) >= (cx1 - cx0)
+        used = []
+        for kind, (sw, sd) in (("wc", (0.45, 0.7)), ("basin", (0.5, 0.45))):
+            for (x, y, sx, sy) in corners:
+                # WC back to the short wall, along the long side
+                w_, d_ = (sw, sd) if vertical else (sd, sw)
+                box = (min(x, x + sx * w_), min(y, y + sy * d_), max(x, x + sx * w_), max(y, y + sy * d_))
+                use = (min(x, x + sx * w_), min(y, y + sy * (d_ + 0.5)), max(x, x + sx * w_),
+                       max(y, y + sy * (d_ + 0.5))) if vertical else \
+                      (min(x, x + sx * (w_ + 0.5)), min(y, y + sy * d_), max(x, x + sx * (w_ + 0.5)), max(y, y + sy * d_))
+                if self._free(use, blocked + used):
+                    used.append(use)
+                    if kind == "wc":
+                        if vertical:
+                            cis = (box[0], box[1], box[2], box[1] + 0.2) if sy > 0 else (box[0], box[3] - 0.2, box[2], box[3])
+                        else:
+                            cis = (box[0], box[1], box[0] + 0.2, box[3]) if sx > 0 else (box[2] - 0.2, box[1], box[2], box[3])
+                        self._rect(msp, cis, dx)          # cistern against the wall
+                        ex, ey = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2 + (0.1 * sy if vertical else 0)
+                        if not vertical:
+                            ex += 0.1 * sx
+                        msp.add_ellipse((ex + dx, ey), (0, 0.22) if vertical else (0.22, 0), 0.7,
+                                        dxfattribs={"layer": "FURNITURE"})
+                    else:
+                        msp.add_circle(((box[0] + box[2]) / 2 + dx, (box[1] + box[3]) / 2), 0.18,
+                                       dxfattribs={"layer": "FURNITURE"})
+                    break
+
+    def _bed(self, b, msp, r, dx, clear):
+        """bed head against a wall, with its footprint + 0.6 m access clear of door swings"""
+        cx0, cy0, cx1, cy1 = clear
+        bw, bl = (1.8, 2.0) if r.type == "master_bed" else (1.5, 2.0)
+        blocked = self._swings(b, r)
+        mx, my = (cx0 + cx1) / 2, (cy0 + cy1) / 2
+        opts = [("top", (mx - bw / 2, cy1 - bl, mx + bw / 2, cy1)), ("bottom", (mx - bw / 2, cy0, mx + bw / 2, cy0 + bl)),
+                ("left", (cx0, my - bw / 2, cx0 + bl, my + bw / 2)), ("right", (cx1 - bl, my - bw / 2, cx1, my + bw / 2))]
+        for side, box in opts:
+            if box[0] < cx0 - 1e-6 or box[2] > cx1 + 1e-6 or box[1] < cy0 - 1e-6 or box[3] > cy1 + 1e-6:
+                continue
+            if not self._free(box, blocked):
+                continue
+            self._rect(msp, box, dx)
+            p = 0.35
+            pil = {"top": (box[0] + 0.1, box[3] - p, box[2] - 0.1, box[3] - 0.08),
+                   "bottom": (box[0] + 0.1, box[1] + 0.08, box[2] - 0.1, box[1] + p),
+                   "left": (box[0] + 0.08, box[1] + 0.1, box[0] + p, box[3] - 0.1),
+                   "right": (box[2] - p, box[1] + 0.1, box[2] - 0.08, box[3] - 0.1)}[side]
+            self._rect(msp, pil, dx)
+            return
+
+    def _stair(self, msp, b, r, dx, up=True):
+        """Dog-legged stair: floor-level end (+ landing if entered from the side), two flights side by side,
+        mid-landing at the far end. Same orientation on every floor."""
+        from .access import stair_geometry, FLIGHT_TREADS, TREAD
+        geo = stair_geometry(b, r)
+        ht = self.ht
+        x0, y0, x1, y1 = r.rect
+        x0, y0, x1, y1 = x0 + ht, y0 + ht, x1 - ht, y1 - ht
+        FL = b.stair_landing.get(r.floor, 0.0) if hasattr(b, "stair_landing") else 0.0
+        S = "STAIR"
+        top = b.brief.terrace_floor and r.floor == b.n_floors - 1
+        has_up, has_dn = not top, r.floor > 0
+        fs = geo["floor_side"]
+        # local coords: t = distance from floor end along the stair, s across (0..width)
+        if geo["vertical"]:
+            length, width = y1 - y0, x1 - x0
+            P = (lambda t, s_: (x0 + s_, y0 + t)) if fs == "bottom" else (lambda t, s_: (x0 + s_, y1 - t))
+        else:
+            length, width = x1 - x0, y1 - y0
+            P = (lambda t, s_: (x0 + t, y0 + s_)) if fs == "left" else (lambda t, s_: (x1 - t, y0 + s_))
+        ML = min(max(0.9, width / 2), 1.2)
+        t_end = length - ML                       # flights end at the mid-landing
+        line = lambda a, c: self.L(msp, (a[0] + dx, a[1]), (c[0] + dx, c[1]), S)
+        line(P(FL, 0), P(FL, width)) if FL > 0 else None
+        line(P(t_end, 0), P(t_end, width))        # mid landing edge
+        line(P(FL, width / 2), P(t_end, width / 2))  # wall/railing between flights
+        n = min(FLIGHT_TREADS, int((t_end - FL) / TREAD + 1e-6))
+        for k in range(1, n + 1):
+            t = FL + k * (t_end - FL) / (n + 1)
+            if has_up: line(P(t, 0), P(t, width / 2))
+            if has_dn: line(P(t, width / 2), P(t, width))
+        if not has_dn:   # ground floor: other half is under-stair store / space
+            self.T(msp, "U/S STORE", *((lambda p: (p[0] + dx, p[1]))(P((FL + t_end) / 2, width * 0.75))), 0.12, S,
+                   rot=0 if geo["vertical"] else 90)
+        if not has_up:
+            pass
+        for half, label, ok in ((0.25, "UP", has_up), (0.75, "DN", has_dn)):
+            if not ok:
+                continue
+            a, c = P(FL + 0.15, width * half), P(t_end - 0.15, width * half)
+            line(a, c)
+            # arrow head at the mid-landing end
+            ax, ay = c
+            ux, uy = (c[0] - a[0]), (c[1] - a[1])
+            Ln = (ux ** 2 + uy ** 2) ** 0.5 or 1
+            ux, uy = ux / Ln, uy / Ln
+            line((ax - 0.18 * ux - 0.1 * uy, ay - 0.18 * uy + 0.1 * ux), c)
+            line((ax - 0.18 * ux + 0.1 * uy, ay - 0.18 * uy - 0.1 * ux), c)
+            lp = P(FL + 0.3, width * half + 0.18)
+            self.T(msp, label, lp[0] + dx, lp[1], 0.14, S)
+        if FL > 0:
+            lp = P(FL / 2, width / 2)
+            self.T(msp, "LANDING", lp[0] + dx, lp[1], 0.12, S)
+
+    def _kitchen(self, b, msp, r, dx):
+        """Modern kitchen: L-shaped 600 mm counter on two solid walls, hob, sink at window, fridge,
+        island if the room is big enough. Open side faces the dining."""
+        x0, y0, x1, y1 = r.rect
+        ht = self.ht
+        cx0, cy0, cx1, cy1 = x0 + ht, y0 + ht, x1 - ht, y1 - ht
+        F = "FURNITURE"
+        open_sides = set()
+        for o in getattr(b, "open_edges", []):
+            if r.id in o["rooms"]:
+                (px, py), (qx, qy) = o["seg"]
+                if px == qx: open_sides.add("left" if abs(px - x0) < 1e-6 else "right")
+                else: open_sides.add("bottom" if abs(py - y0) < 1e-6 else "top")
+        door_sides = set()
+        for d in getattr(b, "doors", []):
+            if d["room"] == r.id or d["to"] == r.id:
+                (px, py), (qx, qy) = d["p0"], d["p1"]
+                if px == qx: door_sides.add("left" if abs(px - x0) < 1e-6 else "right")
+                else: door_sides.add("bottom" if abs(py - y0) < 1e-6 else "top")
+        win_sides = {w["side"] for w in b.windows if w["room"] == r.id}
+        free = [s for s in ("top", "left", "right", "bottom") if s not in open_sides | door_sides]
+        # main counter on window wall if possible (sink under window)
+        free.sort(key=lambda s: (s in win_sides), reverse=True)
+        dep = 0.6
+        counters = []
+        for s in free:
+            if len(counters) == 2:
+                break
+            if counters and {counters[0], s} in ({"top", "bottom"}, {"left", "right"}):
+                continue   # want an L, not parallel
+            counters.append(s)
+        boxes = {"top": (cx0, cy1 - dep, cx1, cy1), "bottom": (cx0, cy0, cx1, cy0 + dep),
+                 "left": (cx0, cy0, cx0 + dep, cy1), "right": (cx1 - dep, cy0, cx1, cy1)}
+        for s in counters:
+            a, b_, c, d = boxes[s]
+            msp.add_lwpolyline([(a + dx, b_), (c + dx, b_), (c + dx, d), (a + dx, d)], close=True,
+                               dxfattribs={"layer": F})
+        if counters:
+            a, b_, c, d = boxes[counters[0]]
+            mx, my = (a + c) / 2, (b_ + d) / 2
+            # sink (rect) at centre of main counter, hob (4 circles) offset
+            horiz = counters[0] in ("top", "bottom")
+            if horiz:
+                msp.add_lwpolyline([(mx - 0.35 + dx, my - 0.2), (mx + 0.35 + dx, my - 0.2), (mx + 0.35 + dx, my + 0.2),
+                                    (mx - 0.35 + dx, my + 0.2)], close=True, dxfattribs={"layer": F})
+                hx = a + 0.5 if (mx - a) > 1.0 else c - 0.5
+                for ox, oy in ((-0.15, -0.12), (0.15, -0.12), (-0.15, 0.12), (0.15, 0.12)):
+                    msp.add_circle((hx + ox + dx, my + oy), 0.08, dxfattribs={"layer": F})
+            else:
+                msp.add_lwpolyline([(mx - 0.2 + dx, my - 0.35), (mx + 0.2 + dx, my - 0.35), (mx + 0.2 + dx, my + 0.35),
+                                    (mx - 0.2 + dx, my + 0.35)], close=True, dxfattribs={"layer": F})
+                hy = b_ + 0.5 if (my - b_) > 1.0 else d - 0.5
+                for ox, oy in ((-0.12, -0.15), (0.12, -0.15), (-0.12, 0.15), (0.12, 0.15)):
+                    msp.add_circle((mx + ox + dx, hy + oy), 0.08, dxfattribs={"layer": F})
+        # island / breakfast counter toward the open side
+        cw, cd = cx1 - cx0, cy1 - cy0
+        if b.brief.kitchen_style == "open" and cw >= 3.0 and cd >= 3.0:
+            ix, iy = (cx0 + cx1) / 2, (cy0 + cy1) / 2
+            if "bottom" in open_sides: iy = cy0 + 0.9
+            if "top" in open_sides: iy = cy1 - 0.9
+            if "left" in open_sides: ix = cx0 + 0.9
+            if "right" in open_sides: ix = cx1 - 0.9
+            vert = ("left" in open_sides or "right" in open_sides)
+            hw, hd = (0.3, 0.6) if vert else (0.6, 0.3)
+            msp.add_lwpolyline([(ix - hw + dx, iy - hd), (ix + hw + dx, iy - hd), (ix + hw + dx, iy + hd),
+                                (ix - hw + dx, iy + hd)], close=True, dxfattribs={"layer": F})
+            self.T(msp, "ISLAND", ix + dx, iy, 0.11, F, rot=90 if vert else 0)
+
+    def _north(self, msp, x, y, north_deg):
+        t = math.radians(north_deg)
+        L = 1.2
+        tip = (x + L * math.sin(t), y + L * math.cos(t))
+        tail = (x - 0.5 * math.sin(t), y - 0.5 * math.cos(t))
+        msp.add_circle((x, y), 0.9, dxfattribs={"layer": "TEXT"})
+        msp.add_line(tail, tip, dxfattribs={"layer": "TEXT"})
+        lft = (x + 0.3 * math.cos(t), y - 0.3 * math.sin(t))
+        rgt = (x - 0.3 * math.cos(t), y + 0.3 * math.sin(t))
+        msp.add_solid([tip, lft, rgt], dxfattribs={"layer": "TEXT"})
+        self.T(msp, "N", tip[0] + 0.25 * math.sin(t), tip[1] + 0.25 * math.cos(t), 0.3)
+
+    def _dims(self, msp, b, dx):
+        W, D = b.brief.plot_width, b.brief.plot_depth
+        x0, y0, x1, y1 = b.buildable
+        style = "EZDXF"
+        for (p, q, base, ang) in [((0, D), (W, D), D + 2.6, 0), ((W, 0), (W, D), W + 1.8, 90),
+                                  ((x0, y1), (x1, y1), y1 + 2.0, 0), ((x1, y0), (x1, y1), x1 + 0.9, 90)]:
+            if ang == 0:
+                d = msp.add_linear_dim(base=(p[0] + dx, base), p1=(p[0] + dx, p[1]), p2=(q[0] + dx, q[1]),
+                                       dimstyle=style, override={"dimtxt": 0.2, "dimasz": 0.15},
+                                       dxfattribs={"layer": "DIM"}, text=f"{q[0] - p[0]:.2f} m ({ft_in(q[0] - p[0])})")
+            else:
+                d = msp.add_linear_dim(base=(base + dx, p[1]), p1=(p[0] + dx, p[1]), p2=(q[0] + dx, q[1]), angle=90,
+                                       dimstyle=style, override={"dimtxt": 0.2, "dimasz": 0.15},
+                                       dxfattribs={"layer": "DIM"}, text=f"{q[1] - p[1]:.2f} m ({ft_in(q[1] - p[1])})")
+            d.render()
+
+    def title_block(self, b, msp, x, y, width):
+        br, c = b.brief, b.cost
+        h = 5.6
+        msp.add_lwpolyline([(x, y), (x + width, y), (x + width, y - h), (x, y - h)], close=True,
+                           dxfattribs={"layer": "TITLE", "const_width": 0.04})
+        A = TextEntityAlignment.LEFT
+        plot = br.plot_width * br.plot_depth
+        lines = [
+            f"PROJECT: {br.name.upper()}    OWNER: {br.owner or '-'}    KITTA NO.: {br.plot_kitta or '-'}    "
+            f"WARD: {br.ward or '-'}    MUNICIPALITY: {b.rules.get('municipality', '')}",
+            f"PLOT: {br.plot_width:.2f} x {br.plot_depth:.2f} m = {plot:.1f} m2 ({plot / 31.796:.2f} aana)    "
+            f"FACING: {b.facing}    USE: {br.use_type.upper()}    FLOORS: {br.floors}"
+            f"{' + TERRACE/MUMTY' if br.terrace_floor else ''}    VASTU: {br.vastu_mode.upper()}",
+            f"FINISH: {br.finish.upper()}    FALSE CEILING: {br.ceiling.upper()}    KITCHEN: "
+            f"{'MODERN OPEN (MODULAR)' if br.kitchen_style == 'open' else 'CLOSED'}    DAYLIGHT: {br.daylight.upper()}",
+            (f"COST ESTIMATE: NPR {c['total'] / 1e5:,.1f} LAKH for {c['built_up_sqft']:,.0f} sq ft built-up "
+             f"(incl. contingency)" + (f"    BUDGET: NPR {br.budget_npr / 1e5:,.1f} LAKH" if br.budget_npr else ""))
+            if c else "",
+            "RULES: Basic Building Construction Standards 2072, KMC Bylaws 2075, NBC 206:2024, NBC 105/205. "
+            "PRELIMINARY CONCEPT - to be checked & signed by NEC-registered engineer before naksa pass.",
+        ]
+        for k, s in enumerate(lines):
+            if s:
+                self.T(msp, s, x + 0.4, y - 0.8 - k * 0.95, 0.28, "TITLE", align=A)
