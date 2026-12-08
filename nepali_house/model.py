@@ -24,11 +24,17 @@ class Neighbour:
 @dataclass
 class Brief:
     name: str
-    plot_width: float                    # m, along drawing x
-    plot_depth: float                    # m, along drawing y
-    roads: list[Road]
+    plot_depth: float = 0.0              # m, along drawing y (rectangular plots)
+    roads: list[Road] = field(default_factory=list)
     neighbours: list[Neighbour] = field(default_factory=list)  # sides not listed and not road = neighbour, not attached
     north_deg: float = 0.0               # true north, clockwise from drawing +y (0 = north is up)
+    # irregular plot: corners from the survey/naksa (m) + one entry per edge (corner i -> i+1):
+    #   {kind: road, width: 4.0} | {kind: neighbour, note: ..} | {kind: neighbour, attached: true}
+    plot_polygon: Optional[list] = None
+    edges: Optional[list] = None
+    point_names: Optional[list] = None   # names of the land points (A, B, ... or P1, P2, ...)
+    units: str = "m"                     # units used in the brief (m | ft); drawings label in these units too
+    plot_width: float = 0.0
     use_type: str = "residential"        # residential | mixed | rental_flats
     style: str = "urban"                 # urban | village (front verandah + balcony, back kitchen door, 9 ft floors)
     floors: int = 2                      # full floors (ground = 1)
@@ -120,6 +126,14 @@ class Building:
     light_wells: list = field(default_factory=list)   # grid cells kept open to sky on all floors
     windows: list = field(default_factory=list)       # dicts: floor, room, p0, p1, outward(side), kind
     cost: dict = field(default_factory=dict)          # CostAgent breakdown
+    # polygon plots (local frame: house axis-aligned)
+    plot_poly: Optional[list] = None
+    plot_edges: Optional[list] = None
+    buildable_poly: object = None
+    plot_area_m2: float = 0.0
+    open_space: Optional[tuple] = None
+    local_rotation_deg: float = 0.0
+    survey: Optional[dict] = None        # original survey points / transform, for the site plan
     # ProgramAgent / LayoutAgent
     rooms: list[Room] = field(default_factory=list)
     entrance: dict = field(default_factory=dict)      # {"room": id, "side": ..., "point": (x,y), "note": ...}
@@ -135,6 +149,10 @@ class Building:
         if self.brief.terrace_floor and f == self.n_floors - 1:
             return "TERRACE FLOOR"
         return ["GROUND FLOOR", "FIRST FLOOR", "SECOND FLOOR", "THIRD FLOOR", "FOURTH FLOOR"][f]
+
+    @property
+    def plot_area(self):
+        return self.plot_area_m2 or self.brief.plot_width * self.brief.plot_depth
 
     def building_height(self):
         r = self.rules

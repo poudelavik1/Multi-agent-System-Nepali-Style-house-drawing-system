@@ -10,12 +10,12 @@
 | Item | NPR |
 |---|---:|
 | structure finish | 8,986,861 |
-| false ceiling | 157,270 |
+| false ceiling | 165,829 |
 | modular kitchen | 150,000 |
 | open terrace | 513,535 |
 | light wells | 0 |
-| contingency | 980,767 |
-| total | 10,788,432 |
+| contingency | 981,622 |
+| total | 10,797,847 |
 
 Built-up: 2,568 sq ft; budget NPR 14,000,000
 
@@ -23,32 +23,31 @@ Built-up: 2,568 sq ft; budget NPR 14,000,000
 
 | Finish \ Ceiling | none | PVC | gypsum | wooden |
 |---|---:|---:|---:|---:|
-| basic | 106.2 ✓ | 107.6 ✓ | **107.9** ✓ | 112.0 ✓ |
-| standard | 143.7 | 145.1 | 145.4 | 149.5 |
-| premium | 204.5 | 206.0 | 206.3 | 210.4 |
+| basic | 106.2 ✓ | 107.6 ✓ | **108.0** ✓ | 112.4 ✓ |
+| standard | 143.7 | 145.2 | 145.5 | 149.9 |
+| premium | 204.5 | 206.0 | 206.4 | 210.8 |
 
 ## Rooms
 
 | Floor | Room | Size | Zone | Vastu |
 |---|---|---|---|---|
-| GROUND FLOOR | dining1_F0 | 12'-6" x 11'-5" | E | 2 |
+| GROUND FLOOR | dining1_F0 | 24'-11" x 11'-5" | E | 2 |
 | GROUND FLOOR | guest_bed1_F0 | 12'-6" x 11'-5" | NW | 3 |
 | GROUND FLOOR | kitchen1_F0 | 12'-6" x 11'-5" | SE | 4 |
 | GROUND FLOOR | living1_F0 | 18'-8" x 11'-5" | E | 3 |
-| GROUND FLOOR | passage1_F0 | 12'-6" x 11'-5" | SW |  |
 | GROUND FLOOR | passage3_F0 | 12'-6" x 11'-5" | NE |  |
-| GROUND FLOOR | stair_F0 | 12'-6" x 11'-5" | W | 2 |
+| GROUND FLOOR | stair_F0 | 12'-6" x 11'-5" | SW | 3 |
 | GROUND FLOOR | toilet1_F0 | 6'-3" x 11'-5" | W | 2 |
-| FIRST FLOOR | bed1_F1 | 12'-6" x 11'-5" | W | 2 |
-| FIRST FLOOR | family1_F1 | 18'-8" x 11'-5" | NE | 2 |
-| FIRST FLOOR | lobby1_F1 | 6'-3" x 11'-5" | E | 0 |
-| FIRST FLOOR | master_bed1_F1 | 12'-6" x 11'-5" | SW | 4 |
-| FIRST FLOOR | passage3_F1 | 6'-3" x 22'-11" | C |  |
-| FIRST FLOOR | passage4_F1 | 12'-6" x 11'-5" | E |  |
-| FIRST FLOOR | stair_F1 | 12'-6" x 11'-5" | W | 2 |
-| FIRST FLOOR | toilet1_F1 | 6'-3" x 11'-5" | SE | 0 |
-| FIRST FLOOR | toilet2_F1 | 6'-3" x 11'-5" | NW | 3 |
-| TERRACE FLOOR | open_terrace1_F2 | 6'-3" x 11'-5" | S |  |
+| FIRST FLOOR | bed1_F1 | 12'-6" x 11'-5" | NW | 2 |
+| FIRST FLOOR | family1_F1 | 12'-6" x 11'-5" | NE | 2 |
+| FIRST FLOOR | lobby1_F1 | 12'-6" x 11'-5" | SE | 0 |
+| FIRST FLOOR | master_bed1_F1 | 12'-6" x 11'-5" | W | 2 |
+| FIRST FLOOR | passage3_F1 | 6'-3" x 11'-5" | C |  |
+| FIRST FLOOR | passage4_F1 | 18'-8" x 11'-5" | E |  |
+| FIRST FLOOR | stair_F1 | 12'-6" x 11'-5" | SW | 3 |
+| FIRST FLOOR | toilet1_F1 | 6'-3" x 11'-5" | E | 0 |
+| FIRST FLOOR | toilet2_F1 | 6'-3" x 11'-5" | W | 2 |
+| TERRACE FLOOR | open_terrace1_F2 | 6'-3" x 11'-5" | C |  |
 | TERRACE FLOOR | open_terrace2_F2 | 12'-6" x 11'-5" | W |  |
 | TERRACE FLOOR | open_terrace3_F2 | 12'-6" x 11'-5" | NW |  |
 | TERRACE FLOOR | open_terrace4_F2 | 12'-6" x 11'-5" | SE |  |
@@ -56,13 +55,14 @@ Built-up: 2,568 sq ft; budget NPR 14,000,000
 | TERRACE FLOOR | open_terrace6_F2 | 12'-6" x 11'-5" | E |  |
 | TERRACE FLOOR | open_terrace7_F2 | 6'-3" x 11'-5" | N |  |
 | TERRACE FLOOR | puja1_F2 | 6'-3" x 11'-5" | NE | 5 |
-| TERRACE FLOOR | stair_F2 | 12'-6" x 11'-5" | W | 2 |
-| TERRACE FLOOR | store1_F2 | 6'-3" x 11'-5" | SW | 3 |
+| TERRACE FLOOR | stair_F2 | 12'-6" x 11'-5" | SW | 3 |
+| TERRACE FLOOR | store1_F2 | 6'-3" x 11'-5" | W | 2 |
 
 ## Issues
 
 - **warning** (DaylightAgent): living1_F0: window 1.24 m wide is short of the 2.65 m target for a well-lit room.
-- **warning** (DaylightAgent): family1_F1: window 2.40 m wide is short of the 2.65 m target for a well-lit room.
+- **warning** (CodeCheckAgent): stair_F0: stair bay 3.57 m long, a comfortable dog-legged stair needs 4.20 m - risers will be steeper or use a winder.
+- **info** (StructureAgent): Stair core sits in a corner bay: if the stair walls are RCC, check torsional irregularity.
 
 ## Agent log (all rounds)
 
@@ -81,21 +81,22 @@ Built-up: 2,568 sq ft; budget NPR 14,000,000
 [ProgramAgent] GROUND FLOOR: stair_F0, living1_F0, kitchen1_F0, dining1_F0, toilet1_F0, guest_bed1_F0
 [ProgramAgent] FIRST FLOOR: master_bed1_F1, toilet1_F1, bed1_F1, toilet2_F1, lobby1_F1, family1_F1, stair_F1
 [ProgramAgent] TERRACE FLOOR: puja1_F2, store1_F2, stair_F2
-[LayoutAgent] 3 leftover bay(s) merged into living/dining/family spaces (open plan).
-[LayoutAgent] Layout solved (optimal, objective 526). Stair bay (0, 1) on all floors.
+[LayoutAgent] 4 leftover bay(s) merged into living/dining/family spaces (open plan).
+[LayoutAgent] Layout solved (optimal, objective 526). Stair bay (0, 0) on all floors.
 [VastuAgent] Main door on E-facing road wall, toward N end (avoid SE).
 [VastuAgent] Vastu: 14/15 rooms in a preferred zone.
-[AccessAgent] 11 doors placed with clash-free swings; stair entered at its floor-level end on 6 floor(s) through an opening (no door onto the flights).
+[AccessAgent] 11 doors placed with clash-free swings; stair entered at its floor-level end on 4 floor(s) through an opening (no door onto the flights).
 [DaylightAgent] WARNING: living1_F0: window 1.24 m wide is short of the 2.65 m target for a well-lit room.
-[DaylightAgent] WARNING: family1_F1: window 2.40 m wide is short of the 2.65 m target for a well-lit room.
-[DaylightAgent] Placed 7 windows (20% of floor area target) and 3 toilet ventilators; north/east walls preferred, west avoided.
+[DaylightAgent] Placed 8 windows (20% of floor area target) and 3 toilet ventilators; north/east walls preferred, west avoided.
+[CodeCheckAgent] WARNING: stair_F0: stair bay 3.57 m long, a comfortable dog-legged stair needs 4.20 m - risers will be steeper or use a winder.
 [CodeCheckAgent] Ground coverage 56% (max 70%) OK.
 [CodeCheckAgent] FAR 1.25 (max 1.75) OK. Built-up 238.5 m2.
 [CodeCheckAgent] Light plane: 6.0 m <= 18.0 m OK.
 [CodeCheckAgent] All bylaw / NBC 206 checks passed.
+[StructureAgent] INFO: Stair core sits in a corner bay: if the stair walls are RCC, check torsional irregularity.
 [StructureAgent] Frame check done (preliminary, not a substitute for analysis).
-[CostAgent] Estimate: 2,568 sq ft built-up, standard finish, gypsum ceiling -> NPR 145.4 lakh (incl. contingency).
-[CostAgent] Over budget with standard + gypsum ceiling. Best fit: basic finish + gypsum ceiling = NPR 107.9 lakh.
-[CostAgent] Within budget (NPR 140.0 lakh), margin NPR 32.1 lakh.
+[CostAgent] Estimate: 2,568 sq ft built-up, standard finish, gypsum ceiling -> NPR 145.5 lakh (incl. contingency).
+[CostAgent] Over budget with standard + gypsum ceiling. Best fit: basic finish + gypsum ceiling = NPR 108.0 lakh.
+[CostAgent] Within budget (NPR 140.0 lakh), margin NPR 32.0 lakh.
 [Orchestrator] Design accepted in round 1.
 ```

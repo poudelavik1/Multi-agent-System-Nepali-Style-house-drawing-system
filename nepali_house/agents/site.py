@@ -18,6 +18,25 @@ class SiteAgent(Agent):
 
     def run(self, b):
         br, rules = b.brief, b.rules
+        if br.plot_polygon:
+            from .plot_polygon import plan_polygon_plot
+            ok = plan_polygon_plot(b, lambda m: self.say(b, m), lambda sev, m: self.issue(b, sev, m))
+            if not ok:
+                return
+            b.side_facing = {s_: compass(SIDE_BEARING[s_] - br.north_deg) for s_ in SIDE_BEARING}
+            main = next(r for r in br.roads if r.main)
+            b.facing = b.side_facing[main.side]
+            local = parse_local_area(br.plot_area_local)
+            self.say(b, f"House faces the main road on its {main.side} side -> {b.facing}-facing. "
+                        f"Plot {b.plot_area:.1f} m2 = {m2_to_aana(b.plot_area):.2f} aana.")
+            if local and abs(local - b.plot_area) / local > 0.05:
+                self.issue(b, "warning", f"Polygon area {b.plot_area:.1f} m2 differs from '{br.plot_area_local}' "
+                                         f"= {local:.1f} m2 by more than 5%. Check the survey.")
+            self.say(b, "Windows allowed on house walls: " + ", ".join(
+                f"{s_} ({b.side_facing[s_]}, {b.setbacks[s_]:.2f} m to {b.side_kind[s_]})" for s_ in SIDE_BEARING
+                if s_ in b.window_sides) + ". Blank: " + (", ".join(
+                f"{s_} ({b.setbacks[s_]:.2f} m)" for s_ in SIDE_BEARING if s_ not in b.window_sides) or "none") + ".")
+            return
         W, D = br.plot_width, br.plot_depth
 
         # 1. compass direction each plot side faces

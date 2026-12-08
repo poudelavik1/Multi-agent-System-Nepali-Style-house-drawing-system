@@ -20,7 +20,7 @@ setbacks:
 
 ground_coverage:               # [G2072] residential
   - {max_plot_m2: 250, max: 0.70}
-  - {max_plot_m2: 1.0e9, max: 0.60}
+  - {max_plot_m2: 1000000000, max: 0.60}
 far_max: 1.75                  # [G2072] national residential default; KMC zones may allow more
 light_plane_factor: 2.0        # H <= 2 * (RoW + 2 * road setback)  (63.5 deg light plane)
 

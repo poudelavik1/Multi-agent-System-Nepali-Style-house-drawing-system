@@ -49,7 +49,7 @@ class CodeCheckAgent(Agent):
             self.issue(b, "error", f"Clear height {clear:.2f} m < {R['min_clear_height']} m (NBC 206).")
 
         # ground coverage and FAR
-        plot = br.plot_width * br.plot_depth
+        plot = b.plot_area
         x0, y0, x1, y1 = b.buildable
         foot = (x1 - x0) * (y1 - y0)
         gc_max = next(g["max"] for g in R["ground_coverage"] if plot <= g["max_plot_m2"])

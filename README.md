@@ -24,6 +24,12 @@ the KMC bylaws 2075 and NBC 206:2024. It also follows Vastu, daylight rules and 
 ### Mixed use: shop on the ground floor, family above (ground floor)
 ![Mixed use ground floor](docs/images/mixed_use_ground_floor.png)
 
+### Irregular (polygon) plot: site plan in survey orientation + optimised house frame
+![Polygon plot](docs/images/polygon_site_and_ground_floor.png)
+
+### Corner plot measured in feet, two roads
+![Corner plot in feet](docs/images/polygon_corner_feet.png)
+
 ### Village house: front verandah, balcony, stair + toilet core, kitchen back door
 ![Village plans](docs/images/village_plans.png)
 ![Village elevations](docs/images/village_elevations.png)
@@ -37,6 +43,7 @@ The DXF files and reports for these examples are in [`samples/`](samples/).
 
 | Area | What it does |
 |---|---|
+| **Irregular plots** | Give the land points (any number, in m or ft) and describe each edge as road, neighbour or close wall. Each edge gets its own setback (road widening to the RoW + 1.5 m, height-based neighbour setback, 1 m for a close wall). The optimiser tries aligning the house frame to every edge (preferring the road) and keeps the largest regular rectangle inside the setbacks, within ground coverage and the aspect-ratio limit. Leftover land becomes open space / parking. A **site plan** is drawn in survey orientation with point coordinates, edge lengths, roads, the setback line and the house. |
 | **Road and facing** | Works out which side the road is on and the compass facing from `north_deg`. Handles corner plots. Leaves land for road widening when the road is under 6 m RoW. |
 | **Bylaws** | Road setback 1.5 m from RoW. Neighbour setback depends on height and use (1.5 / 2 / 3 / 5 m). Windows only where the setback is ≥ 1.5 m. Close or attached sides get a blank wall with columns 1 m inside. Also checks ground coverage 70/60 %, FAR, the 63.5° light plane and NBC 206 minimum room sizes and clear height. |
 | **Use type** | `residential`, `mixed` (shops along the road, a separate residents' stair, a shop godown behind) and `rental_flats` (one self-contained flat per floor) |
@@ -70,6 +77,7 @@ DraftingAgent (plans, tags, schedule) + ElevationAgent (4 elevations) ─► DXF
 | Agent | File | Job |
 |---|---|---|
 | SiteAgent | `agents/site.py` | Road side, facing, setbacks, which walls may have windows, aana conversion |
+| (plot polygon) | `agents/plot_polygon.py` | Edge setbacks, buildable polygon, best house frame (orientation + largest rectangle), which plot edge each wall faces |
 | StructureAgent | `agents/structure.py` | Column grid (8' front bay in village style), frame checks |
 | DaylightAgent | `agents/daylight.py` | Dark bays and light wells, window sizing and placement |
 | ProgramAgent | `agents/program.py` | Rooms on each floor for the use type and style |
@@ -94,6 +102,8 @@ pip install -r requirements.txt
 python -m nepali_house examples/east_facing_residential.yaml -o out --png
 python -m nepali_house examples/south_facing_mixed.yaml     -o out --png
 python -m nepali_house examples/village_house.yaml          -o out --png
+python -m nepali_house examples/polygon_plot_metres.yaml    -o out --png
+python -m nepali_house examples/polygon_corner_plot_feet.yaml -o out --png
 ```
 
 Each run writes these files to `out/`:
@@ -143,6 +153,28 @@ finish: standard            # basic | standard | premium
 budget_npr: 14000000        # 0 = no limit
 ```
 
+### Irregular plot (polygon) brief
+
+```yaml
+units: m                      # m or ft - every length in this brief (points, road width, row, setback)
+points:                       # land corners from the survey / naksa, in order around the plot
+  - {name: A, x: 0.00,  y: 0.00}       # or {name: A, E: ..., N: ...}
+  - {name: B, x: 13.80, y: -1.60}
+  - {name: C, x: 15.20, y: 14.90}
+  - {name: D, x: 6.00,  y: 17.60}
+  - {name: E, x: -0.90, y: 13.20}
+edges:                        # one per edge: AB, BC, CD, DE, EA
+  - {kind: road, width: 4.0, row: 6.0}        # road width + required right-of-way (road offset)
+  - {kind: neighbour, note: "Mr. Maharjan"}
+  - {kind: neighbour, setback: 2.0}           # force a setback on this edge
+  - {kind: neighbour, attached: true}         # built close: blank wall, columns 1 m inside
+  - {kind: neighbour}
+north_deg: 0                  # true north, clockwise from the survey +y axis
+```
+
+The floor plans are drawn square to the house (the plot boundary shows around it). The site plan
+shows the land as surveyed. See `examples/polygon_plot_metres.yaml` and `examples/polygon_corner_plot_feet.yaml`.
+
 ---
 
 ## Rules (edit the YAML, not the code)
@@ -171,7 +203,8 @@ Copy a rule file, edit it, and set `municipality:` in the brief.
 
 ## Limits and roadmap
 
-- The plot is rectangular, and rooms are whole bays, half bays or merged bays of the grid. There are no L-shaped rooms yet.
+- The house frame is always a regular rectangle, even on irregular plots (NBC 105 favours regular plans). L-shaped or stepped footprints are on the roadmap.
+- Rooms are whole bays, half bays or merged bays of the grid. There are no L-shaped rooms yet.
 - The dog-legged stair takes one bay; the checker warns when the bay is too short for comfortable risers.
 - Costs are per-sq-ft planning rates, not a BOQ.
 - The solver can return a different but equally valid layout on each run. If a layout fails the door / route check, up to 3 other layouts are tried automatically.
@@ -181,6 +214,7 @@ Copy a rule file, edit it, and set `municipality:` in the brief.
 
 ## Changelog
 
+- **v0.4**: Irregular plots. Land points can be named and given in **m or ft**. Each edge has a type (road with width, RoW and setback offsets; neighbour; close wall) and gets its own setback. The house frame is orientation-optimised to fit the buildable polygon within ground coverage. Windows are checked against the edge each wall actually faces. A new **site plan** shows points, coordinates, edge lengths, roads, the setback line, the house and the open space. Requires `shapely`.
 - **v0.3.2**: New rule, walking space at doors. Every door gets a clear landing in front of it (default 1.2 m deep, door width + 0.3 m each side), and counters, beds, WCs and islands must stay out of it. Kitchen aisle 1.0 m, and a 0.9 m strip kept clear along open kitchen / archway edges. Values are in `clearances:` in the rule files.
 - **v0.3.1**:
   - Fix: kitchen counters, sink, hob and island no longer overlap door swings, including the village kitchen's back door. Counters are clipped to the free stretch of each wall, and the island needs a 900 mm aisle.

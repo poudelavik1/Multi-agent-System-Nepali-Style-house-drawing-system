@@ -123,80 +123,6 @@ Built-up: 2,691 sq ft; budget NPR 15,000,000
 [ProgramAgent] FIRST FLOOR: lobby1_F1, living1_F1, kitchen1_F1, dining1_F1, toilet1_F1, guest_bed1_F1, stair_F1
 [ProgramAgent] SECOND FLOOR: master_bed1_F2, toilet1_F2, bed1_F2, toilet2_F2, lobby1_F2, family1_F2, stair_F2
 [ProgramAgent] TERRACE FLOOR: puja1_F3, store1_F3, stair_F3
-[LayoutAgent] 2 leftover bay(s) merged into living/dining/family spaces (open plan).
-[LayoutAgent] Layout solved (optimal, objective 484). Stair bay (0, 0) on all floors.
-[VastuAgent] Main door on S-facing road wall, toward E end (avoid SW).
-[VastuAgent] Vastu: 15/18 rooms in a preferred zone.
-[VastuAgent] INFO: Vastu: kitchen1_F1 is in NE zone (score -5). Accepted because code/daylight/structure rules come first.
-[VastuAgent] INFO: Vastu: bed1_F2 is in NE zone (score -2). Accepted because code/daylight/structure rules come first.
-[AccessAgent] 13 doors placed with clash-free swings; stair entered at its floor-level end on 3 floor(s) through an opening (no door onto the flights).
-[AccessAgent] 2 unused passage bay(s) turned into shop godown / study / store rooms.
-[AccessAgent] ERROR: passage2_F0 (GROUND FLOOR): no door position whose swing is clear of other doors and the stair.
-[AccessAgent] ERROR: passage2_F0 (GROUND FLOOR) cannot be reached from the entrance.
-[AccessAgent] 14 doors placed with clash-free swings; stair entered at its floor-level end on 3 floor(s) through an opening (no door onto the flights).
-[DaylightAgent] WARNING: family1_F2: window 2.40 m wide is short of the 2.50 m target for a well-lit room.
-[DaylightAgent] Placed 7 windows (20% of floor area target) and 4 toilet ventilators; north/east walls preferred, west avoided.
-[CodeCheckAgent] WARNING: stair_F0: stair bay 3.94 m long, a comfortable dog-legged stair needs 4.20 m - risers will be steeper or use a winder.
-[CodeCheckAgent] Ground coverage 47% (max 70%) OK.
-[CodeCheckAgent] FAR 1.56 (max 1.75) OK. Built-up 250.0 m2.
-[CodeCheckAgent] Light plane: 9.0 m <= 18.0 m OK.
-[CodeCheckAgent] All bylaw / NBC 206 checks passed.
-[StructureAgent] WARNING: 1 shop(s) with open shutters on the ground floor under walled floors = soft-storey risk. Keep the rear and side infill walls full height, avoid removing walls later, and run a proper NBC 105 analysis (ETABS / OpenSeesPy).
-[StructureAgent] INFO: Stair core sits in a corner bay: if the stair walls are RCC, check torsional irregularity.
-[StructureAgent] Frame check done (preliminary, not a substitute for analysis).
-[CostAgent] Estimate: 2,691 sq ft built-up, standard finish, gypsum ceiling -> NPR 150.0 lakh (incl. contingency).
-[CostAgent] Within budget (NPR 150.0 lakh), margin NPR 0.0 lakh.
-[Orchestrator] Door/route problem in this layout -> re-solving with another layout (seed 35) before changing the program.
-===== design round 3 =====
-[SiteAgent] Road on: bottom (S, 6.0 m). Plot is S-facing.
-[SiteAgent] Plot 10.00 x 16.00 m = 160.0 m2 = 5.03 aana.
-[SiteAgent] Building height ~9.0 m (3 floors + mumty) -> neighbour setback 2.0 m (mixed).
-[SiteAgent] Windows allowed on: top (N, neighbour), right (E, neighbour), bottom (S, road), left (W, neighbour).
-[SiteAgent] Buildable area after setbacks: 6.00 x 12.50 m.
-[StructureAgent] Column grid 3 x 4 lines, bays ~3.00 x 4.17 m, 12 columns of 300 mm min. Same grid on every floor (no floating columns).
-[DaylightAgent] Every bay has an outside wall where windows are allowed.
-[ProgramAgent] Mixed use: 1 shop(s) along the road, separate residential stair with its own door from the road. Floors above are residential.
-[ProgramAgent] GROUND FLOOR: stair_F0, shop1_F0, toilet1_F0, store1_F0
-[ProgramAgent] FIRST FLOOR: lobby1_F1, living1_F1, kitchen1_F1, dining1_F1, toilet1_F1, guest_bed1_F1, stair_F1
-[ProgramAgent] SECOND FLOOR: master_bed1_F2, toilet1_F2, bed1_F2, toilet2_F2, lobby1_F2, family1_F2, stair_F2
-[ProgramAgent] TERRACE FLOOR: puja1_F3, store1_F3, stair_F3
-[LayoutAgent] 2 leftover bay(s) merged into living/dining/family spaces (open plan).
-[LayoutAgent] Layout solved (optimal, objective 484). Stair bay (0, 0) on all floors.
-[VastuAgent] Main door on S-facing road wall, toward E end (avoid SW).
-[VastuAgent] Vastu: 15/18 rooms in a preferred zone.
-[VastuAgent] INFO: Vastu: kitchen1_F1 is in NE zone (score -5). Accepted because code/daylight/structure rules come first.
-[VastuAgent] INFO: Vastu: bed1_F2 is in NE zone (score -2). Accepted because code/daylight/structure rules come first.
-[AccessAgent] 13 doors placed with clash-free swings; stair entered at its floor-level end on 3 floor(s) through an opening (no door onto the flights).
-[AccessAgent] 2 unused passage bay(s) turned into shop godown / study / store rooms.
-[AccessAgent] ERROR: passage2_F0 (GROUND FLOOR): no door position whose swing is clear of other doors and the stair.
-[AccessAgent] ERROR: passage2_F0 (GROUND FLOOR) cannot be reached from the entrance.
-[AccessAgent] 14 doors placed with clash-free swings; stair entered at its floor-level end on 3 floor(s) through an opening (no door onto the flights).
-[DaylightAgent] WARNING: family1_F2: window 2.40 m wide is short of the 2.50 m target for a well-lit room.
-[DaylightAgent] Placed 7 windows (20% of floor area target) and 4 toilet ventilators; north/east walls preferred, west avoided.
-[CodeCheckAgent] WARNING: stair_F0: stair bay 3.94 m long, a comfortable dog-legged stair needs 4.20 m - risers will be steeper or use a winder.
-[CodeCheckAgent] Ground coverage 47% (max 70%) OK.
-[CodeCheckAgent] FAR 1.56 (max 1.75) OK. Built-up 250.0 m2.
-[CodeCheckAgent] Light plane: 9.0 m <= 18.0 m OK.
-[CodeCheckAgent] All bylaw / NBC 206 checks passed.
-[StructureAgent] WARNING: 1 shop(s) with open shutters on the ground floor under walled floors = soft-storey risk. Keep the rear and side infill walls full height, avoid removing walls later, and run a proper NBC 105 analysis (ETABS / OpenSeesPy).
-[StructureAgent] INFO: Stair core sits in a corner bay: if the stair walls are RCC, check torsional irregularity.
-[StructureAgent] Frame check done (preliminary, not a substitute for analysis).
-[CostAgent] Estimate: 2,691 sq ft built-up, standard finish, gypsum ceiling -> NPR 150.0 lakh (incl. contingency).
-[CostAgent] Within budget (NPR 150.0 lakh), margin NPR 0.0 lakh.
-[Orchestrator] Door/route problem in this layout -> re-solving with another layout (seed 52) before changing the program.
-===== design round 4 =====
-[SiteAgent] Road on: bottom (S, 6.0 m). Plot is S-facing.
-[SiteAgent] Plot 10.00 x 16.00 m = 160.0 m2 = 5.03 aana.
-[SiteAgent] Building height ~9.0 m (3 floors + mumty) -> neighbour setback 2.0 m (mixed).
-[SiteAgent] Windows allowed on: top (N, neighbour), right (E, neighbour), bottom (S, road), left (W, neighbour).
-[SiteAgent] Buildable area after setbacks: 6.00 x 12.50 m.
-[StructureAgent] Column grid 3 x 4 lines, bays ~3.00 x 4.17 m, 12 columns of 300 mm min. Same grid on every floor (no floating columns).
-[DaylightAgent] Every bay has an outside wall where windows are allowed.
-[ProgramAgent] Mixed use: 1 shop(s) along the road, separate residential stair with its own door from the road. Floors above are residential.
-[ProgramAgent] GROUND FLOOR: stair_F0, shop1_F0, toilet1_F0, store1_F0
-[ProgramAgent] FIRST FLOOR: lobby1_F1, living1_F1, kitchen1_F1, dining1_F1, toilet1_F1, guest_bed1_F1, stair_F1
-[ProgramAgent] SECOND FLOOR: master_bed1_F2, toilet1_F2, bed1_F2, toilet2_F2, lobby1_F2, family1_F2, stair_F2
-[ProgramAgent] TERRACE FLOOR: puja1_F3, store1_F3, stair_F3
 [LayoutAgent] 3 leftover bay(s) merged into living/dining/family spaces (open plan).
 [LayoutAgent] Layout solved (optimal, objective 484). Stair bay (0, 0) on all floors.
 [VastuAgent] Main door on S-facing road wall, toward E end (avoid SW).
@@ -218,5 +144,5 @@ Built-up: 2,691 sq ft; budget NPR 15,000,000
 [StructureAgent] Frame check done (preliminary, not a substitute for analysis).
 [CostAgent] Estimate: 2,691 sq ft built-up, standard finish, gypsum ceiling -> NPR 150.0 lakh (incl. contingency).
 [CostAgent] Within budget (NPR 150.0 lakh), margin NPR 0.0 lakh.
-[Orchestrator] Design accepted in round 4.
+[Orchestrator] Design accepted in round 2.
 ```

@@ -1,0 +1,28 @@
+# Corner plot with two roads, measured in FEET (as on many Nepali naksa / lalpurja sketches).
+name: Corner Ghar Kalanki
+owner: Gita Karki
+plot_kitta: "1290"
+ward: "14"
+units: ft
+points:
+  - {name: A, x: 0,  y: 0}
+  - {name: B, x: 46, y: 3}
+  - {name: C, x: 50, y: 60}
+  - {name: D, x: 3,  y: 57}
+edges:
+  - {kind: road, width: 20, row: 26}            # AB: 20 ft main road (RoW 26 ft)
+  - {kind: road, width: 13}                     # BC: 13 ft side road -> widening to 6 m RoW
+  - {kind: neighbour, note: "Mr. Rana"}         # CD
+  - {kind: neighbour, attached: true, note: "existing 3-storey"}   # DA: built close, blank wall
+north_deg: 20
+use_type: residential
+style: urban
+floors: 3
+terrace_floor: true
+bedrooms: 4
+vastu_mode: prefer
+daylight: high
+kitchen_style: open
+ceiling: pvc
+finish: standard
+budget_npr: 25000000

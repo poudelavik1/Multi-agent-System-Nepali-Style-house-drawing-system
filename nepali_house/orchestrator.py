@@ -26,8 +26,41 @@ CEILING_DOWN = {"wooden": "gypsum", "gypsum": "pvc", "pvc": "none"}
 FINISH_DOWN = {"premium": "standard", "standard": "basic"}
 
 
+FT = 0.3048
+
+
 def load_brief(path):
     d = yaml.safe_load(open(path, encoding="utf-8"))
+    # units: every length in the brief is in these units (m or ft); converted to metres here
+    u = str(d.pop("units", "m")).lower()
+    k = FT if u in ("ft", "feet", "foot") else 1.0
+    if u not in ("m", "metre", "meter", "ft", "feet", "foot"):
+        raise ValueError(f"units must be m or ft, not {u}")
+    pts = d.get("plot_polygon") or d.pop("points", None)
+    if pts:
+        names = []
+        conv = []
+        for i, p_ in enumerate(pts):
+            if isinstance(p_, dict):
+                x = p_.get("x", p_.get("E", p_.get("e")))
+                y = p_.get("y", p_.get("N", p_.get("n")))
+                names.append(str(p_.get("name", f"P{i + 1}")))
+            else:
+                x, y = p_
+                names.append(f"P{i + 1}")
+            conv.append([float(x) * k, float(y) * k])
+        d["plot_polygon"] = conv
+        d["point_names"] = names
+        for e in d.get("edges", []):
+            for key in ("width", "row", "setback"):
+                if key in e and e[key] is not None:
+                    e[key] = float(e[key]) * k
+    for key in ("plot_width", "plot_depth"):
+        if key in d:
+            d[key] = float(d[key]) * k
+    for r in d.get("roads", []):
+        r["width"] = float(r["width"]) * k
+    d["units"] = "ft" if k != 1.0 else "m"
     d["roads"] = [Road(**r) for r in d.get("roads", [])]
     d["neighbours"] = [Neighbour(**n) for n in d.get("neighbours", [])]
     return Brief(**d)

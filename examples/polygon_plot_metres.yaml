@@ -1,0 +1,32 @@
+# Irregular 5-sided plot in Kathmandu, coordinates from the survey (metres).
+# Edge i runs from point i to point i+1 (AB, BC, CD, DE, EA).
+name: Bajracharya Niwas
+owner: Sujan Bajracharya
+plot_kitta: "842"
+ward: "4"
+units: m
+points:
+  - {name: A, x: 0.00,  y: 0.00}
+  - {name: B, x: 13.80, y: -1.60}
+  - {name: C, x: 15.20, y: 14.90}
+  - {name: D, x: 6.00,  y: 17.60}
+  - {name: E, x: -0.90, y: 13.20}
+edges:
+  - {kind: road, width: 4.0, row: 6.0}          # AB: 4 m road, 6 m RoW -> 1 m widening + 1.5 m setback
+  - {kind: neighbour, note: "Mr. Maharjan"}     # BC
+  - {kind: neighbour, note: "Mrs. Shakya"}      # CD
+  - {kind: neighbour, note: "temple guthi"}     # DE
+  - {kind: neighbour, note: "Mr. Tamang"}       # EA
+plot_area_local: "0-7-3-2 ropani"
+north_deg: 0
+use_type: residential
+style: urban
+floors: 2
+terrace_floor: true
+bedrooms: 3
+vastu_mode: prefer
+daylight: high
+kitchen_style: open
+ceiling: gypsum
+finish: standard
+budget_npr: 16000000

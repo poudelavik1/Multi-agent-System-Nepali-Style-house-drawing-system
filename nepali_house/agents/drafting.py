@@ -56,6 +56,10 @@ class DraftingAgent(Agent):
         for f in range(b.n_floors):
             self.draw_floor(b, msp, f, dx=f * pitch)
         self.title_block(b, msp, 0, -9.0, b.n_floors * pitch - gap)
+        if b.survey:
+            pts = b.survey["pts"]
+            sw = max(p[0] for p in pts) - min(p[0] for p in pts)
+            self.site_plan(b, msp, -(sw + 16.0), 0.0)
         self.schedule_table(msp, b.n_floors * pitch + 1.0, br.plot_depth)
         doc.saveas(path)
         self.say(b, f"DXF written: {path}")
@@ -76,36 +80,41 @@ class DraftingAgent(Agent):
         off = lambda p: (p[0] + dx, p[1])
 
         # plot, setback, roads
-        msp.add_lwpolyline([off(p) for p in [(0, 0), (W, 0), (W, D), (0, D)]], close=True,
-                           dxfattribs={"layer": "PLOT", "const_width": 0.03})
         x0, y0, x1, y1 = b.buildable
-        msp.add_lwpolyline([off(p) for p in [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]], close=True,
-                           dxfattribs={"layer": "SETBACK"})
-        for side in ("bottom", "top", "left", "right"):
-            k = b.side_kind.get(side, "")
-            road = next((r for r in br.roads if r.side == side), None)
-            sb = b.setbacks[side]
-            label = f"{'ROAD' if road else k.upper()} SIDE ({b.side_facing[side]}) - SETBACK {sb:.2f} m"
-            if road:
-                rw = road.width
-                pts = {"bottom": [(0, -rw), (W, -rw), (W, 0), (0, 0)], "top": [(0, D), (W, D), (W, D + rw), (0, D + rw)],
-                       "left": [(-rw, 0), (0, 0), (0, D), (-rw, D)], "right": [(W, 0), (W + rw, 0), (W + rw, D), (W, D)]}[side]
-                msp.add_lwpolyline([off(p) for p in pts], close=True, dxfattribs={"layer": "ROAD"})
-                cx = sum(p[0] for p in pts) / 4
-                cy = sum(p[1] for p in pts) / 4
-                self.T(msp, f"{rw:.1f} m WIDE ROAD", cx + dx, cy, 0.3, "ROAD",
-                       rot=90 if side in ("left", "right") else 0)
-            if not road and k:
-                lx, ly, rot = {"bottom": (W / 2, sb / 2, 0), "top": (W / 2, D - sb / 2, 0),
-                               "left": (sb / 2, D / 2, 90), "right": (W - sb / 2, D / 2, 90)}[side]
-                nb = next((n for n in br.neighbours if n.side == side), None)
-                txt = "NEIGHBOUR" + (f" ({nb.note})" if nb and nb.note else "") + \
-                      (" - BLANK WALL" if side not in b.window_sides else "")
-                self.T(msp, txt, lx + dx, ly, 0.16, "SETBACK", rot=rot)
-            else:
-                lx, ly, rot = {"bottom": (W / 2, sb / 2, 0), "top": (W / 2, D - sb / 2, 0),
-                               "left": (sb / 2, D / 2, 90), "right": (W - sb / 2, D / 2, 90)}[side]
-                self.T(msp, label, lx + dx, ly, 0.16, "SETBACK", rot=rot)
+        if b.plot_poly:
+            self._polygon_site(b, msp, dx)
+        else:
+            msp.add_lwpolyline([off(p) for p in [(0, 0), (W, 0), (W, D), (0, D)]], close=True,
+                               dxfattribs={"layer": "PLOT", "const_width": 0.03})
+            x0, y0, x1, y1 = b.buildable
+            msp.add_lwpolyline([off(p) for p in [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]], close=True,
+                               dxfattribs={"layer": "SETBACK"})
+            for side in ("bottom", "top", "left", "right"):
+                k = b.side_kind.get(side, "")
+                road = next((r for r in br.roads if r.side == side), None)
+                sb = b.setbacks[side]
+                label = f"{'ROAD' if road else k.upper()} SIDE ({b.side_facing[side]}) - SETBACK {sb:.2f} m"
+                if road:
+                    rw = road.width
+                    pts = {"bottom": [(0, -rw), (W, -rw), (W, 0), (0, 0)], "top": [(0, D), (W, D), (W, D + rw), (0, D + rw)],
+                           "left": [(-rw, 0), (0, 0), (0, D), (-rw, D)], "right": [(W, 0), (W + rw, 0), (W + rw, D), (W, D)]}[side]
+                    msp.add_lwpolyline([off(p) for p in pts], close=True, dxfattribs={"layer": "ROAD"})
+                    cx = sum(p[0] for p in pts) / 4
+                    cy = sum(p[1] for p in pts) / 4
+                    self.T(msp, f"{rw:.1f} m WIDE ROAD", cx + dx, cy, 0.3, "ROAD",
+                           rot=90 if side in ("left", "right") else 0)
+                if not road and k:
+                    lx, ly, rot = {"bottom": (W / 2, sb / 2, 0), "top": (W / 2, D - sb / 2, 0),
+                                   "left": (sb / 2, D / 2, 90), "right": (W - sb / 2, D / 2, 90)}[side]
+                    nb = next((n for n in br.neighbours if n.side == side), None)
+                    txt = "NEIGHBOUR" + (f" ({nb.note})" if nb and nb.note else "") + \
+                          (" - BLANK WALL" if side not in b.window_sides else "")
+                    self.T(msp, txt, lx + dx, ly, 0.16, "SETBACK", rot=rot)
+                else:
+                    lx, ly, rot = {"bottom": (W / 2, sb / 2, 0), "top": (W / 2, D - sb / 2, 0),
+                                   "left": (sb / 2, D / 2, 90), "right": (W - sb / 2, D / 2, 90)}[side]
+                    self.T(msp, label, lx + dx, ly, 0.16, "SETBACK", rot=rot)
+
 
         # grid / centre lines: dash-dot, extended past the building, bubbles at both ends
         ext, rb = 2.9, 0.35
@@ -751,12 +760,117 @@ class DraftingAgent(Agent):
         msp.add_solid([tip, lft, rgt], dxfattribs={"layer": "TEXT"})
         self.T(msp, "N", tip[0] + 0.25 * math.sin(t), tip[1] + 0.25 * math.cos(t), 0.3)
 
+    @staticmethod
+    def _len(b, m):
+        return f"{ft_in(m)} ({m:.2f} m)" if b.brief.units == "ft" else f"{m:.2f} m ({ft_in(m)})"
+
+    def site_plan(self, b, msp, ox, oy):
+        """SITE PLAN in true survey orientation: land points with coordinates, edge lengths, roads, setback
+        line, house footprint, open space, north arrow. Lengths in the units of the brief."""
+        sv = b.survey
+        ang, mnx, mny = sv["ang"], sv["minx"], sv["miny"]
+        c, s_ = math.cos(-ang), math.sin(-ang)
+
+        def to_survey(p):                     # local frame -> survey frame
+            x, y = p[0] + mnx, p[1] + mny
+            return (x * c - y * s_, x * s_ + y * c)
+        pts = sv["pts"]
+        bx0 = min(p[0] for p in pts)
+        by0 = min(p[1] for p in pts)
+        S = lambda p: (p[0] - bx0 + ox, p[1] - by0 + oy)
+        u = 1 / 0.3048 if b.brief.units == "ft" else 1.0
+        un = "ft" if b.brief.units == "ft" else "m"
+        msp.add_lwpolyline([S(p) for p in pts], close=True, dxfattribs={"layer": "PLOT", "const_width": 0.04})
+        # roads + edge lengths (survey order)
+        n = len(pts)
+        area_sign = sum(pts[i][0] * pts[(i + 1) % n][1] - pts[(i + 1) % n][0] * pts[i][1] for i in range(n))
+        for i, e in enumerate(sv["edges"]):
+            a, q = pts[i], pts[(i + 1) % n]
+            ex, ey = q[0] - a[0], q[1] - a[1]
+            L = math.hypot(ex, ey)
+            nx, ny = (ey / L, -ex / L) if area_sign > 0 else (-ey / L, ex / L)     # outward
+            ang_t = math.degrees(math.atan2(ey, ex))
+            rot = ang_t if -90 < ang_t <= 90 else ang_t + 180
+            mx, my = (a[0] + q[0]) / 2, (a[1] + q[1]) / 2
+            if e["kind"] == "road":
+                w = e["width"]
+                quad = [a, q, (q[0] + nx * w, q[1] + ny * w), (a[0] + nx * w, a[1] + ny * w)]
+                msp.add_lwpolyline([S(p) for p in quad], close=True, dxfattribs={"layer": "ROAD"})
+                self.T(msp, f"ROAD {w * u:.1f} {un}" + (f" (RoW {e['row'] * u:.1f} {un})" if e.get("row") else ""),
+                       *S((mx + nx * w / 2, my + ny * w / 2)), 0.3, "ROAD", rot=rot)
+            off_ = (e["width"] if e["kind"] == "road" else 0) + 0.5
+            self.T(msp, f"{sv['names'][i]}{sv['names'][(i + 1) % n]} = {L * u:.2f} {un}",
+                   *S((mx + nx * off_, my + ny * off_)), 0.22, "DIM", rot=rot)
+        for i, p in enumerate(pts):
+            msp.add_circle(S(p), 0.12, dxfattribs={"layer": "PLOT"})
+            self.T(msp, f"{sv['names'][i]} ({p[0] * u:.2f}, {p[1] * u:.2f})", S(p)[0] + 0.25, S(p)[1] + 0.3, 0.2,
+                   "TEXT", align=TextEntityAlignment.LEFT)
+        # setback line + house + open space
+        if b.buildable_poly is not None:
+            msp.add_lwpolyline([S(to_survey(p)) for p in list(b.buildable_poly.exterior.coords)[:-1]], close=True,
+                               dxfattribs={"layer": "SETBACK"})
+        x0, y0, x1, y1 = b.buildable
+        house = [S(to_survey(p)) for p in ((x0, y0), (x1, y0), (x1, y1), (x0, y1))]
+        msp.add_lwpolyline(house, close=True, dxfattribs={"layer": "WALL", "const_width": 0.06})
+        hatch = msp.add_hatch(color=8, dxfattribs={"layer": "WALL"})
+        hatch.set_pattern_fill("ANSI31", scale=0.05)
+        hatch.paths.add_polyline_path(house, is_closed=True)
+        hc = S(to_survey(((x0 + x1) / 2, (y0 + y1) / 2)))
+        self.T(msp, "PROPOSED BUILDING", hc[0], hc[1] + 0.3, 0.3)
+        self.T(msp, f"{(x1 - x0) * u:.2f} x {(y1 - y0) * u:.2f} {un}", hc[0], hc[1] - 0.2, 0.22)
+        if b.open_space:
+            p = S(to_survey(b.open_space[:2]))
+            self.T(msp, f"OPEN / PARKING {b.open_space[2]:.1f} m2", p[0], p[1], 0.2)
+        # north arrow (survey north) + title + coordinate note
+        W = max(p[0] for p in pts) - bx0
+        D = max(p[1] for p in pts) - by0
+        self._north(msp, ox + W + 3.0, oy + D + 1.0, sv["north"])
+        low = min([p[1] for p in pts] + [min(pts[i][1], pts[(i + 1) % n][1]) - e["width"] - 1.0
+                                          for i, e in enumerate(sv["edges"]) if e["kind"] == "road"])
+        ty = low - by0 + oy - 1.0
+        self.T(msp, "SITE PLAN", ox + W / 2, ty, 0.45)
+        self.T(msp, f"coordinates and lengths in {un}; plot area {b.plot_area:.1f} m2 "
+                    f"({b.plot_area / 31.796:.2f} aana)", ox + W / 2, ty - 0.6, 0.2)
+
+    def _polygon_site(self, b, msp, dx):
+        """irregular plot: boundary, setback (buildable) polygon, road strips, per-edge labels + lengths"""
+        off = lambda p: (p[0] + dx, p[1])
+        msp.add_lwpolyline([off(p) for p in b.plot_poly], close=True,
+                           dxfattribs={"layer": "PLOT", "const_width": 0.03})
+        bp = b.buildable_poly
+        if bp is not None and not bp.is_empty:
+            msp.add_lwpolyline([off(p) for p in list(bp.exterior.coords)[:-1]], close=True,
+                               dxfattribs={"layer": "SETBACK"})
+        for k, e in enumerate(b.plot_edges):
+            (ax, ay), (bx, by) = e["p0"], e["p1"]
+            nx, ny = e["normal"]
+            ang = math.degrees(math.atan2(by - ay, bx - ax))
+            rot = ang if -90 < ang <= 90 else ang + 180          # keep text readable
+            mx, my = (ax + bx) / 2, (ay + by) / 2
+            if e["kind"] == "road":
+                w = e["width"]
+                quad = [(ax, ay), (bx, by), (bx + nx * w, by + ny * w), (ax + nx * w, ay + ny * w)]
+                msp.add_lwpolyline([off(p) for p in quad], close=True, dxfattribs={"layer": "ROAD"})
+                self.T(msp, f"{w:.1f} m WIDE ROAD", mx + nx * w / 2 + dx, my + ny * w / 2, 0.3, "ROAD", rot=rot)
+                label = f"{e['name']} ROAD SIDE - SETBACK {e['setback']:.2f} m"
+            else:
+                label = f"{e['name']} " + ("NEIGHBOUR" + (f" ({e['note']})" if e.get("note") else "")) + \
+                        (" - CLOSE WALL" if e.get("attached") else f" - SETBACK {e['setback']:.2f} m")
+            self.T(msp, label, mx - nx * 0.55 + dx, my - ny * 0.55, 0.15, "SETBACK", rot=rot)
+            # edge length just outside the boundary
+            o = 0.45 if e["kind"] != "road" else e["width"] + 0.45
+            self.T(msp, self._len(b, e["length"]), mx + nx * o + dx, my + ny * o, 0.18, "DIM", rot=rot)
+        for p in b.plot_poly:   # corner marks
+            msp.add_circle(off(p), 0.08, dxfattribs={"layer": "PLOT"})
+
     def _dims(self, msp, b, dx):
         W, D = b.brief.plot_width, b.brief.plot_depth
         x0, y0, x1, y1 = b.buildable
         style = "EZDXF"
-        for (p, q, base, ang) in [((0, D), (W, D), D + 2.6, 0), ((W, 0), (W, D), W + 1.8, 90),
-                                  ((x0, y1), (x1, y1), y1 + 2.0, 0), ((x1, y0), (x1, y1), x1 + 0.9, 90)]:
+        dims = [((x0, y1), (x1, y1), y1 + 2.0, 0), ((x1, y0), (x1, y1), x1 + 0.9, 90)]
+        if not b.plot_poly:
+            dims = [((0, D), (W, D), D + 2.6, 0), ((W, 0), (W, D), W + 1.8, 90)] + dims
+        for (p, q, base, ang) in dims:
             if ang == 0:
                 d = msp.add_linear_dim(base=(p[0] + dx, base), p1=(p[0] + dx, p[1]), p2=(q[0] + dx, q[1]),
                                        dimstyle=style, override={"dimtxt": 0.2, "dimasz": 0.15},
@@ -773,11 +887,12 @@ class DraftingAgent(Agent):
         msp.add_lwpolyline([(x, y), (x + width, y), (x + width, y - h), (x, y - h)], close=True,
                            dxfattribs={"layer": "TITLE", "const_width": 0.04})
         A = TextEntityAlignment.LEFT
-        plot = br.plot_width * br.plot_depth
+        plot = b.plot_area
         lines = [
             f"PROJECT: {br.name.upper()}    OWNER: {br.owner or '-'}    KITTA NO.: {br.plot_kitta or '-'}    "
             f"WARD: {br.ward or '-'}    MUNICIPALITY: {b.rules.get('municipality', '')}",
-            f"PLOT: {br.plot_width:.2f} x {br.plot_depth:.2f} m = {plot:.1f} m2 ({plot / 31.796:.2f} aana)    "
+            (f"PLOT: {len(b.plot_poly)}-SIDED IRREGULAR, {plot:.1f} m2 ({plot / 31.796:.2f} aana)    " if b.plot_poly else
+             f"PLOT: {br.plot_width:.2f} x {br.plot_depth:.2f} m = {plot:.1f} m2 ({plot / 31.796:.2f} aana)    ") +
             f"FACING: {b.facing}    USE: {br.use_type.upper()}    FLOORS: {br.floors}"
             f"{' + TERRACE/MUMTY' if br.terrace_floor else ''}    VASTU: {br.vastu_mode.upper()}",
             f"FINISH: {br.finish.upper()}    FALSE CEILING: {br.ceiling.upper()}    KITCHEN: "

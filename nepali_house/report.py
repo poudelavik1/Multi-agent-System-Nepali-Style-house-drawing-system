@@ -9,7 +9,7 @@ def write_report(b, orch, out_dir):
     Path(out_dir).mkdir(parents=True, exist_ok=True)
     out = Path(out_dir) / f"{br.name.replace(' ', '_')}_report.md"
     L = [f"# {br.name}", "",
-         f"- Plot: {br.plot_width:.2f} x {br.plot_depth:.2f} m ({m2_to_aana(br.plot_width * br.plot_depth):.2f} aana), "
+         f"- Plot: {br.plot_width:.2f} x {br.plot_depth:.2f} m ({m2_to_aana(b.plot_area):.2f} aana), "
          f"**{b.facing}-facing**, use: **{br.use_type}**, {br.floors} floors"
          f"{' + terrace/mumty' if br.terrace_floor else ''}",
          f"- Setbacks: " + ", ".join(f"{s} {v:.2f} m ({b.side_kind.get(s)}, {b.side_facing.get(s)})"
