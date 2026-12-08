@@ -55,7 +55,7 @@ def write_report(b, orch, out_dir):
     for h in orch.history:
         L += h
     L += [b.log[-1] if b.log else "", "```"]
-    out.write_text("\n".join(L), encoding="utf-8")
+    out.write_text("\n".join(L), encoding="utf-8", newline="\n")   # LF on every OS (Windows would write CRLF)
     return out
 
 
