@@ -4,3 +4,7 @@ out/
 .venv/
 *.bak
 push_to_github.bat
+
+# Word versions of documents stay local; only the PDF is published
+*.docx
+~$*.docx
