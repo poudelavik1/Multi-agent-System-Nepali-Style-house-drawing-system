@@ -21,7 +21,7 @@ class LayoutAgent(Agent):
     def __init__(self, daylight_agent):
         self.daylight = daylight_agent
 
-    def run(self, b, time_limit=20.0):
+    def run(self, b, time_limit=20.0, seed=0):
         g, br, vastu = b.grid, b.brief, b.vastu
         cells = [c for c in g.cells() if c not in b.light_wells]
         lit = self.daylight.lit_cells(b)
@@ -316,6 +316,7 @@ class LayoutAgent(Agent):
         solver = cp_model.CpSolver()
         solver.parameters.max_time_in_seconds = time_limit
         solver.parameters.num_workers = 8
+        solver.parameters.random_seed = seed
         st = solver.Solve(m)
         if st not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
             self.issue(b, "error", "Layout solver found no arrangement that satisfies all hard rules.",

@@ -34,7 +34,7 @@ def load_brief(path):
 
 
 class Orchestrator:
-    def __init__(self, brief: Brief, max_rounds=8):
+    def __init__(self, brief: Brief, max_rounds=12):
         self.brief = brief
         self.max_rounds = max_rounds
         self.history = []
@@ -47,7 +47,7 @@ class Orchestrator:
         b.costs = yaml.safe_load(open(RULES / "costs.yaml", encoding="utf-8"))
         return b
 
-    def design_once(self, forced_full=()):
+    def design_once(self, forced_full=(), seed=0):
         b = self._new_building()
         site, struct, day = SiteAgent(), StructureAgent(), DaylightAgent()
         site.run(b)
@@ -59,7 +59,7 @@ class Orchestrator:
         for r in b.rooms:
             if r.id in forced_full:
                 r.size = "full"
-        if not LayoutAgent(day).run(b):
+        if not LayoutAgent(day).run(b, seed=seed):
             return b
         VastuAgent().run(b)
         AccessAgent().run(b)
@@ -72,14 +72,25 @@ class Orchestrator:
     def run(self):
         forced_full = set()
         b = None
+        seed, retries = 0, 0
         for k in range(1, self.max_rounds + 1):
-            b = self.design_once(forced_full)
+            b = self.design_once(forced_full, seed=seed)
             b.log.insert(0, f"===== design round {k} =====")
             self.history.append(b.log[:])
             errs = b.errors()
             if not errs:
                 b.log.append(f"[Orchestrator] Design accepted in round {k}.")
                 return b
+            hints = [e.fix_hint for e in errs]
+            access_only = all(h.startswith(("access:", "needs_light:")) for h in hints)
+            if access_only and retries < 3:
+                # door / route problem after merging: try another equally good layout before cutting rooms
+                retries += 1
+                seed = 17 * retries + 1
+                b.log.append(f"[Orchestrator] Door/route problem in this layout -> re-solving with another "
+                             f"layout (seed {seed}) before changing the program.")
+                self.history[-1] += [b.log[-1]]
+                continue
             changed = self._react(b, errs, forced_full)
             self.history[-1] += [l for l in b.log if l.startswith("[Orchestrator]")]
             if not changed:

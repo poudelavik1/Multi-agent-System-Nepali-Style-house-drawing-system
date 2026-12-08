@@ -633,60 +633,98 @@ class DraftingAgent(Agent):
                 (px, py), (qx, qy) = o["seg"]
                 if px == qx: open_sides.add("left" if abs(px - x0) < 1e-6 else "right")
                 else: open_sides.add("bottom" if abs(py - y0) < 1e-6 else "top")
-        door_sides = set()
-        for d in getattr(b, "doors", []):
-            if d["room"] == r.id or d["to"] == r.id:
-                (px, py), (qx, qy) = d["p0"], d["p1"]
-                if px == qx: door_sides.add("left" if abs(px - x0) < 1e-6 else "right")
-                else: door_sides.add("bottom" if abs(py - y0) < 1e-6 else "top")
         win_sides = {w["side"] for w in b.windows if w["room"] == r.id}
-        free = [s for s in ("top", "left", "right", "bottom") if s not in open_sides | door_sides]
-        # main counter on window wall if possible (sink under window)
-        free.sort(key=lambda s: (s in win_sides), reverse=True)
+        blocked = self._swings(b, r)          # door swings + doorway clear zones + open-plan edges
         dep = 0.6
+        full = {"top": (cx0, cy1 - dep, cx1, cy1), "bottom": (cx0, cy0, cx1, cy0 + dep),
+                "left": (cx0, cy0, cx0 + dep, cy1), "right": (cx1 - dep, cy0, cx1, cy1)}
+
+        def clipped(side):
+            """longest stretch of this wall's 600 mm counter that no door swing / doorway touches"""
+            bx = full[side]
+            horiz = side in ("top", "bottom")
+            lo, hi = (bx[0], bx[2]) if horiz else (bx[1], bx[3])
+            segs = [(lo, hi)]
+            for z_ in blocked:
+                if min(bx[2], z_[2]) - max(bx[0], z_[0]) <= 0.01 or min(bx[3], z_[3]) - max(bx[1], z_[1]) <= 0.01:
+                    continue
+                a_, c_ = (z_[0], z_[2]) if horiz else (z_[1], z_[3])
+                segs = [p for s0, s1 in segs for p in ((s0, min(s1, a_)), (max(s0, c_), s1)) if p[1] - p[0] > 0.01]
+            if not segs:
+                return None
+            s0, s1 = max(segs, key=lambda t: t[1] - t[0])
+            return (s0, bx[1], s1, bx[3]) if horiz else (bx[0], s0, bx[2], s1)
+
+        cands = []
+        for side in ("top", "left", "right", "bottom"):
+            if side in open_sides:
+                continue
+            c = clipped(side)
+            if c:
+                L = max(c[2] - c[0], c[3] - c[1])
+                cands.append((L + (1.0 if side in win_sides else 0), side, c, L))
+        cands.sort(reverse=True)
         counters = []
-        for s in free:
+        for _, side, c, L in cands:
             if len(counters) == 2:
                 break
-            if counters and {counters[0], s} in ({"top", "bottom"}, {"left", "right"}):
-                continue   # want an L, not parallel
-            counters.append(s)
-        boxes = {"top": (cx0, cy1 - dep, cx1, cy1), "bottom": (cx0, cy0, cx1, cy0 + dep),
-                 "left": (cx0, cy0, cx0 + dep, cy1), "right": (cx1 - dep, cy0, cx1, cy1)}
-        for s in counters:
-            a, b_, c, d = boxes[s]
+            need = 1.2 if not counters else 0.9
+            if L < need:
+                continue
+            if counters and {counters[0][0], side} in ({"top", "bottom"}, {"left", "right"}):
+                continue   # want an L, not two parallel runs
+            if counters:   # trim the second run where it meets the first (no double corner)
+                o = counters[0][1]
+                if min(c[2], o[2]) - max(c[0], o[0]) > 0.01 and min(c[3], o[3]) - max(c[1], o[1]) > 0.01:
+                    if side in ("left", "right"):
+                        c = (c[0], c[1], c[2], o[1]) if o[1] > c[1] + 0.01 else (c[0], o[3], c[2], c[3])
+                    else:
+                        c = (c[0], c[1], o[0], c[3]) if o[0] > c[0] + 0.01 else (o[2], c[1], c[2], c[3])
+                    if max(c[2] - c[0], c[3] - c[1]) < 0.6:
+                        continue
+            counters.append((side, c))
+        for side, (a, b_, c, d) in counters:
             msp.add_lwpolyline([(a + dx, b_), (c + dx, b_), (c + dx, d), (a + dx, d)], close=True,
                                dxfattribs={"layer": F})
         if counters:
-            a, b_, c, d = boxes[counters[0]]
+            side, (a, b_, c, d) = counters[0]
             mx, my = (a + c) / 2, (b_ + d) / 2
-            # sink (rect) at centre of main counter, hob (4 circles) offset
-            horiz = counters[0] in ("top", "bottom")
+            horiz = side in ("top", "bottom")
+            L = (c - a) if horiz else (d - b_)
+            # sink centred (under the window if there is one), hob 0.6 m from the end with most room
             if horiz:
-                msp.add_lwpolyline([(mx - 0.35 + dx, my - 0.2), (mx + 0.35 + dx, my - 0.2), (mx + 0.35 + dx, my + 0.2),
-                                    (mx - 0.35 + dx, my + 0.2)], close=True, dxfattribs={"layer": F})
-                hx = a + 0.5 if (mx - a) > 1.0 else c - 0.5
-                for ox, oy in ((-0.15, -0.12), (0.15, -0.12), (-0.15, 0.12), (0.15, 0.12)):
-                    msp.add_circle((hx + ox + dx, my + oy), 0.08, dxfattribs={"layer": F})
+                sx = mx if L < 1.8 else mx + 0.35
+                msp.add_lwpolyline([(sx - 0.35 + dx, my - 0.2), (sx + 0.35 + dx, my - 0.2), (sx + 0.35 + dx, my + 0.2),
+                                    (sx - 0.35 + dx, my + 0.2)], close=True, dxfattribs={"layer": F})
+                hx = a + 0.4 if (sx - 0.35 - a) >= 0.75 else c - 0.4
+                if L >= 1.5:
+                    for ox, oy in ((-0.15, -0.12), (0.15, -0.12), (-0.15, 0.12), (0.15, 0.12)):
+                        msp.add_circle((hx + ox + dx, my + oy), 0.08, dxfattribs={"layer": F})
             else:
-                msp.add_lwpolyline([(mx - 0.2 + dx, my - 0.35), (mx + 0.2 + dx, my - 0.35), (mx + 0.2 + dx, my + 0.35),
-                                    (mx - 0.2 + dx, my + 0.35)], close=True, dxfattribs={"layer": F})
-                hy = b_ + 0.5 if (my - b_) > 1.0 else d - 0.5
-                for ox, oy in ((-0.12, -0.15), (0.12, -0.15), (-0.12, 0.15), (0.12, 0.15)):
-                    msp.add_circle((mx + ox + dx, hy + oy), 0.08, dxfattribs={"layer": F})
-        # island / breakfast counter toward the open side
+                sy = my if L < 1.8 else my + 0.35
+                msp.add_lwpolyline([(mx - 0.2 + dx, sy - 0.35), (mx + 0.2 + dx, sy - 0.35), (mx + 0.2 + dx, sy + 0.35),
+                                    (mx - 0.2 + dx, sy + 0.35)], close=True, dxfattribs={"layer": F})
+                hy = b_ + 0.4 if (sy - 0.35 - b_) >= 0.75 else d - 0.4
+                if L >= 1.5:
+                    for ox, oy in ((-0.12, -0.15), (0.12, -0.15), (-0.12, 0.15), (0.12, 0.15)):
+                        msp.add_circle((mx + ox + dx, hy + oy), 0.08, dxfattribs={"layer": F})
+        # island toward the open side - only where it clears door swings and counters (+0.9 m aisle)
         cw, cd = cx1 - cx0, cy1 - cy0
         if b.brief.kitchen_style == "open" and cw >= 3.0 and cd >= 3.0:
-            ix, iy = (cx0 + cx1) / 2, (cy0 + cy1) / 2
-            if "bottom" in open_sides: iy = cy0 + 0.9
-            if "top" in open_sides: iy = cy1 - 0.9
-            if "left" in open_sides: ix = cx0 + 0.9
-            if "right" in open_sides: ix = cx1 - 0.9
             vert = ("left" in open_sides or "right" in open_sides)
             hw, hd = (0.3, 0.6) if vert else (0.6, 0.3)
-            msp.add_lwpolyline([(ix - hw + dx, iy - hd), (ix + hw + dx, iy - hd), (ix + hw + dx, iy + hd),
-                                (ix - hw + dx, iy + hd)], close=True, dxfattribs={"layer": F})
-            self.T(msp, "ISLAND", ix + dx, iy, 0.11, F, rot=90 if vert else 0)
+            base_x, base_y = (cx0 + cx1) / 2, (cy0 + cy1) / 2
+            if "bottom" in open_sides: base_y = cy0 + 0.9
+            if "top" in open_sides: base_y = cy1 - 0.9
+            if "left" in open_sides: base_x = cx0 + 0.9
+            if "right" in open_sides: base_x = cx1 - 0.9
+            aisle = [(c[0] - 0.9, c[1] - 0.9, c[2] + 0.9, c[3] + 0.9) for _, c in counters]
+            for ix, iy in ((base_x, base_y), ((cx0 + cx1) / 2, (cy0 + cy1) / 2)):
+                isl = (ix - hw, iy - hd, ix + hw, iy + hd)
+                if self._free(isl, blocked + aisle) and isl[0] >= cx0 and isl[2] <= cx1 and isl[1] >= cy0 and isl[3] <= cy1:
+                    self._rect(msp, isl, dx)
+                    self.T(msp, "ISLAND", ix + dx, iy, 0.11, F, rot=90 if vert else 0)
+                    break
 
     def _north(self, msp, x, y, north_deg):
         t = math.radians(north_deg)

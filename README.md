@@ -45,7 +45,7 @@ The DXF files and reports for these examples are in [`samples/`](samples/).
 | **Daylight** | Windows add up to 20 % of floor area. They prefer north and east walls, avoid the west, keep clear of columns and doors, can open onto a verandah or light well, and toilets get ventilators. A light well is added when a bay has no outside wall. |
 | **Structure** | A regular column grid (span ≤ 4.5 m) is laid out first and rooms snap to it. The stair sits in the same bay on every floor. Warnings for soft storeys (shops), stair-core torsion, plan aspect ratio and stair geometry. |
 | **Circulation** | Every floor must be one connected route from the entrance or stair, built into the solver as a flow model. The stair is entered only at its floor-level end. Door swings never clash with each other, the stair or fixtures, and doors keep 300 mm from columns. |
-| **Modern kitchen** | Open to the dining room, with an L-counter, island, sink under the window and hob |
+| **Modern kitchen** | Open to the dining room, with an L-counter, island, sink under the window and hob. Every fixture stays clear of door swings, and the island needs a 900 mm aisle. |
 | **Budget** | Prices every finish (basic / standard / premium) × false ceiling (none / PVC / gypsum / wooden) combination and chooses the best one within budget. If even the cheapest is over budget, it drops a floor. |
 | **Drawing (DXF)** | Plot, road, setbacks, grid with bubbles and dash-dot centre lines, columns, double-line walls, doors with swings, windows, tags (D1, W1, V1), opening schedule, stair with UP/DN, beds, WCs, kitchen, false-ceiling outline, dimension chains in ft-in, north arrow, title block |
 | **Elevations** | Front, right, back and left, projected from the same model: windows with chajja, doors, shop shutters, verandah posts, balcony railing, gable, floor levels, parapet, mumty |
@@ -164,13 +164,16 @@ Copy a rule file, edit it, and set `municipality:` in the brief.
 - The plot is rectangular, and rooms are whole bays, half bays or merged bays of the grid. There are no L-shaped rooms yet.
 - The dog-legged stair takes one bay; the checker warns when the bay is too short for comfortable risers.
 - Costs are per-sq-ft planning rates, not a BOQ.
-- The solver can return a different but equally valid layout on each run.
+- The solver can return a different but equally valid layout on each run. If a layout fails the door / route check, up to 3 other layouts are tried automatically.
 - Planned: sloped (CGI / tile) roofs for hill villages, cantilever balconies with checks, section drawings, IFC export, ETABS / OpenSeesPy export of the frame.
 
 ---
 
 ## Changelog
 
+- **v0.3.1**:
+  - Fix: kitchen counters, sink, hob and island no longer overlap door swings, including the village kitchen's back door. Counters are clipped to the free stretch of each wall, and the island needs a 900 mm aisle.
+  - Fix: when a layout fails the door / route check, the orchestrator now tries other equally good layouts (new solver seed) before removing rooms.
 - **v0.3**: Village style based on a real village-house drawing: front verandah with steps, balcony above it, gable, stair + toilet core, kitchen back door, pooja room upstairs, 9 ft floors, 5" partitions. Also added opening tags with a schedule, grid dimension chains and four elevations.
 - **v0.2**: Connected circulation (flow model), stair entered only at its floor-level end, clash-free door swings, fixtures placed clear of doors, doors kept off columns, shop godown, dash-dot centre lines.
 - **v0.1**: First multi-agent pipeline: bylaws, Vastu, daylight, budget, plans and elevations.
