@@ -55,6 +55,16 @@ def write_report(b, orch, out_dir):
     return out
 
 
+def readable_fonts(doc):
+    """For PNG previews only (the DXF file is not changed): draw text in the 'txt' styles with Arial.
+    Where AutoCAD is installed the renderer finds the real thin stroke font 'txt' and room names
+    become hard to read in the pictures."""
+    for s in doc.styles:
+        if str(s.dxf.get("font", "")).lower().removesuffix(".shx") == "txt":
+            s.dxf.font = "arial.ttf"
+    return doc
+
+
 def render_png(dxf_path, out_dir):
     import ezdxf
     import matplotlib
@@ -64,7 +74,7 @@ def render_png(dxf_path, out_dir):
     from ezdxf.addons.drawing.matplotlib import MatplotlibBackend
     from ezdxf.addons.drawing.config import Configuration, BackgroundPolicy, ColorPolicy
 
-    doc = ezdxf.readfile(dxf_path)
+    doc = readable_fonts(ezdxf.readfile(dxf_path))
     fig = plt.figure(figsize=(28, 20), dpi=110)
     ax = fig.add_axes([0, 0, 1, 1])
     cfg = Configuration(background_policy=BackgroundPolicy.WHITE, color_policy=ColorPolicy.BLACK,
@@ -86,7 +96,7 @@ def render_window(dxf_path, png_path, window, width_in=16):
     from ezdxf.addons.drawing.matplotlib import MatplotlibBackend
     from ezdxf.addons.drawing.config import Configuration, BackgroundPolicy, ColorPolicy
 
-    doc = ezdxf.readfile(str(dxf_path))
+    doc = readable_fonts(ezdxf.readfile(str(dxf_path)))
     x0, x1, y0, y1 = window
     fig = plt.figure(figsize=(width_in, width_in * (y1 - y0) / (x1 - x0)), dpi=100)
     ax = fig.add_axes([0, 0, 1, 1])

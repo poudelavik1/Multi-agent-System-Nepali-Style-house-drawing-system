@@ -21,7 +21,11 @@ def main():
     ap.add_argument("png")
     ap.add_argument("--window", nargs=4, type=float, metavar=("XMIN", "XMAX", "YMIN", "YMAX"))
     a = ap.parse_args()
-    doc = ezdxf.readfile(a.dxf)
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))   # project folder, for nepali_house
+    from nepali_house.report import readable_fonts
+    doc = readable_fonts(ezdxf.readfile(a.dxf))
     if a.window:
         x0, x1, y0, y1 = a.window
     else:

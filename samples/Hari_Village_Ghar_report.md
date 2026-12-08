@@ -57,6 +57,10 @@ Built-up: 2,775 sq ft; budget NPR 12,000,000
 | TERRACE FLOOR | stair_F2 | 14'-9" x 11'-7" | W | 2 |
 | TERRACE FLOOR | store1_F2 | 7'-5" x 11'-7" | SW | 3 |
 
+## Changes made to fit your plot
+
+- Not enough room for every space with access & daylight -> 2 bedrooms.
+
 ## Issues
 
 - none
@@ -72,7 +76,7 @@ Built-up: 2,775 sq ft; budget NPR 12,000,000
 [SiteAgent] Windows allowed on: top (N, neighbour), right (E, neighbour), bottom (S, road), left (W, neighbour).
 [SiteAgent] Buildable area after setbacks: 9.00 x 13.00 m.
 [StructureAgent] Village style: 8'-0" front bay on the road side for verandah / balcony.
-[StructureAgent] Column grid 3 x 5 lines, bays ~4.50 x 3.25 m, 15 columns of 300 mm min. Same grid on every floor (no floating columns).
+[StructureAgent] Column grid 3 x 5 lines, bays 4.50 x 2.44/3.52 m, 15 columns of 300 mm min. Same grid on every floor (no floating columns).
 [DaylightAgent] Every bay has an outside wall where windows are allowed.
 [ProgramAgent] Village house: 2 front bay(s) as verandah, balcony above; stair + toilet core at the back; kitchen with a back door to the yard.
 [ProgramAgent] GROUND FLOOR: stair_F0, verandah1_F0, living1_F0, kitchen1_F0, dining1_F0, toilet1_F0, master_bed1_F0
@@ -88,7 +92,7 @@ Built-up: 2,775 sq ft; budget NPR 12,000,000
 [SiteAgent] Windows allowed on: top (N, neighbour), right (E, neighbour), bottom (S, road), left (W, neighbour).
 [SiteAgent] Buildable area after setbacks: 9.00 x 13.00 m.
 [StructureAgent] Village style: 8'-0" front bay on the road side for verandah / balcony.
-[StructureAgent] Column grid 3 x 5 lines, bays ~4.50 x 3.25 m, 15 columns of 300 mm min. Same grid on every floor (no floating columns).
+[StructureAgent] Column grid 3 x 5 lines, bays 4.50 x 2.44/3.52 m, 15 columns of 300 mm min. Same grid on every floor (no floating columns).
 [DaylightAgent] Every bay has an outside wall where windows are allowed.
 [ProgramAgent] Village house: 2 front bay(s) as verandah, balcony above; stair + toilet core at the back; kitchen with a back door to the yard.
 [ProgramAgent] GROUND FLOOR: stair_F0, verandah1_F0, living1_F0, kitchen1_F0, dining1_F0, toilet1_F0, master_bed1_F0
