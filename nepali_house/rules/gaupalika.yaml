@@ -41,6 +41,12 @@ rooms:                         # [NBC206] 3.2.2 minimum sizes
   stair:     {min_area: 9.0, min_width: 2.4}     # dog-legged stair, design value
   parking:   {min_area: 12.5, min_width: 2.5}    # car, design value
 min_door: {width: 0.9, height: 2.0}             # [NBC206] doorway
+clearances:                    # walking space (design practice; doors/corridors per NBC 206 2.2-2.4)
+  door_approach_depth: 1.2     # m of clear floor in front of every door, on both sides of it
+  door_approach_side: 0.3      # m of extra clear width beyond each side of the door opening
+  kitchen_aisle: 1.0           # m between a counter and the island / opposite fixture
+  open_edge_clear: 0.9         # m kept clear along open kitchen-dining / archway openings
+
 window_to_floor_min: 0.10      # code-level daylight (design target is set by DaylightAgent)
 
 habitable_types: [study, living, master_bed, bed, guest_bed, family, dining, flat_living]

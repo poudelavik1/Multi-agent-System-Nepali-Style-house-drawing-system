@@ -167,8 +167,8 @@ Built-up: 2,691 sq ft; budget NPR 15,000,000
 [VastuAgent] INFO: Vastu: kitchen1_F1 is in NE zone (score -5). Accepted because code/daylight/structure rules come first.
 [VastuAgent] INFO: Vastu: bed1_F2 is in NE zone (score -2). Accepted because code/daylight/structure rules come first.
 [AccessAgent] 13 doors placed with clash-free swings; stair entered at its floor-level end on 3 floor(s) through an opening (no door onto the flights).
-[AccessAgent] 1 unused passage bay(s) turned into shop godown / study / store rooms.
-[AccessAgent] ERROR: toilet1_F0 (GROUND FLOOR) cannot be reached from the entrance.
+[AccessAgent] 2 unused passage bay(s) turned into shop godown / study / store rooms.
+[AccessAgent] ERROR: passage2_F0 (GROUND FLOOR): no door position whose swing is clear of other doors and the stair.
 [AccessAgent] ERROR: passage2_F0 (GROUND FLOOR) cannot be reached from the entrance.
 [AccessAgent] 14 doors placed with clash-free swings; stair entered at its floor-level end on 3 floor(s) through an opening (no door onto the flights).
 [DaylightAgent] WARNING: family1_F2: window 2.40 m wide is short of the 2.50 m target for a well-lit room.

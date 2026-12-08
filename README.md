@@ -45,7 +45,7 @@ The DXF files and reports for these examples are in [`samples/`](samples/).
 | **Daylight** | Windows add up to 20 % of floor area. They prefer north and east walls, avoid the west, keep clear of columns and doors, can open onto a verandah or light well, and toilets get ventilators. A light well is added when a bay has no outside wall. |
 | **Structure** | A regular column grid (span ≤ 4.5 m) is laid out first and rooms snap to it. The stair sits in the same bay on every floor. Warnings for soft storeys (shops), stair-core torsion, plan aspect ratio and stair geometry. |
 | **Circulation** | Every floor must be one connected route from the entrance or stair, built into the solver as a flow model. The stair is entered only at its floor-level end. Door swings never clash with each other, the stair or fixtures, and doors keep 300 mm from columns. |
-| **Modern kitchen** | Open to the dining room, with an L-counter, island, sink under the window and hob. Every fixture stays clear of door swings, and the island needs a 900 mm aisle. |
+| **Modern kitchen** | Open to the dining room, with an L-counter, island, sink under the window and hob. Every fixture stays clear of door swings and of the 1.2 m landing in front of each door, and the island needs a 1.0 m aisle. |
 | **Budget** | Prices every finish (basic / standard / premium) × false ceiling (none / PVC / gypsum / wooden) combination and chooses the best one within budget. If even the cheapest is over budget, it drops a floor. |
 | **Drawing (DXF)** | Plot, road, setbacks, grid with bubbles and dash-dot centre lines, columns, double-line walls, doors with swings, windows, tags (D1, W1, V1), opening schedule, stair with UP/DN, beds, WCs, kitchen, false-ceiling outline, dimension chains in ft-in, north arrow, title block |
 | **Elevations** | Front, right, back and left, projected from the same model: windows with chajja, doors, shop shutters, verandah posts, balcony railing, gable, floor levels, parapet, mumty |
@@ -149,10 +149,20 @@ budget_npr: 14000000        # 0 = no limit
 
 | File | Contents |
 |---|---|
-| `nepali_house/rules/kathmandu.yaml` | City rules, with sources: 2072 basic standards, KMC 2075, NBC 206:2024 |
+| `nepali_house/rules/kathmandu.yaml` | City rules, with sources: 2072 basic standards, KMC 2075, NBC 206:2024. Includes the `clearances:` walking-space rules (door landing, kitchen aisle). |
 | `nepali_house/rules/gaupalika.yaml` | Rural / village rules: 9 ft floors, 9" outer and 5" inner walls |
 | `nepali_house/rules/vastu.yaml` | Zone scores for each room type and the main-door rule for each facing |
 | `nepali_house/rules/costs.yaml` | NPR per sq ft for each finish level, false-ceiling rates, modular kitchen allowance (2026 planning rates) |
+
+Walking-space rules (in both rule files):
+
+```yaml
+clearances:
+  door_approach_depth: 1.2   # clear floor in front of every door
+  door_approach_side: 0.3    # extra clear width each side of the door
+  kitchen_aisle: 1.0         # counter to island / opposite fixture
+  open_edge_clear: 0.9       # along open kitchen-dining / archway edges
+```
 
 Ward and zone values (FAR, road class RoW, whether the mumty counts in building height) vary by municipality.
 Copy a rule file, edit it, and set `municipality:` in the brief.
@@ -171,6 +181,7 @@ Copy a rule file, edit it, and set `municipality:` in the brief.
 
 ## Changelog
 
+- **v0.3.2**: New rule, walking space at doors. Every door gets a clear landing in front of it (default 1.2 m deep, door width + 0.3 m each side), and counters, beds, WCs and islands must stay out of it. Kitchen aisle 1.0 m, and a 0.9 m strip kept clear along open kitchen / archway edges. Values are in `clearances:` in the rule files.
 - **v0.3.1**:
   - Fix: kitchen counters, sink, hob and island no longer overlap door swings, including the village kitchen's back door. Counters are clipped to the free stretch of each wall, and the island needs a 900 mm aisle.
   - Fix: when a layout fails the door / route check, the orchestrator now tries other equally good layouts (new solver seed) before removing rooms.

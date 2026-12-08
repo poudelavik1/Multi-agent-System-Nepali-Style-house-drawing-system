@@ -492,14 +492,26 @@ class DraftingAgent(Agent):
 
     # ---- fixtures that keep clear of door swings -------------------------------------------
     def _swings(self, b, r):
-        from .access import clear_zone
+        """Zones no furniture may enter: each door's swing, plus a clear landing in front of the door
+        (rules: clearances.door_approach_depth deep, door width + 2 x door_approach_side wide), and a
+        strip along open kitchen / archway edges."""
+        cl = b.rules.get("clearances", {})
+        depth = cl.get("door_approach_depth", 1.2)
+        side = cl.get("door_approach_side", 0.3)
+        edge = cl.get("open_edge_clear", 0.9)
+
+        def approach(p0, p1, dpt, widen):
+            (px, py), (qx, qy) = p0, p1
+            if abs(px - qx) < 1e-9:
+                return (px - dpt, min(py, qy) - widen, px + dpt, max(py, qy) + widen)
+            return (min(px, qx) - widen, py - dpt, max(px, qx) + widen, py + dpt)
         boxes = []
         for d in list(getattr(b, "doors", [])) + ([b.entrance] if b.entrance and r.floor == 0 else []):
             if d.get("floor", 0) == r.floor and "box" in d:
-                boxes += [d["box"], clear_zone(d["p0"], d["p1"], 0.6)]
+                boxes += [d["box"], approach(d["p0"], d["p1"], depth, side)]
         for o in getattr(b, "open_edges", []):
             if o["floor"] == r.floor and r.id in o["rooms"]:
-                boxes.append(clear_zone(*o["seg"], 0.8))
+                boxes.append(approach(*o["seg"], edge, 0.0))
         return boxes
 
     def _free(self, box, blocked):
@@ -718,7 +730,8 @@ class DraftingAgent(Agent):
             if "top" in open_sides: base_y = cy1 - 0.9
             if "left" in open_sides: base_x = cx0 + 0.9
             if "right" in open_sides: base_x = cx1 - 0.9
-            aisle = [(c[0] - 0.9, c[1] - 0.9, c[2] + 0.9, c[3] + 0.9) for _, c in counters]
+            ka = b.rules.get("clearances", {}).get("kitchen_aisle", 1.0)
+            aisle = [(c[0] - ka, c[1] - ka, c[2] + ka, c[3] + ka) for _, c in counters]
             for ix, iy in ((base_x, base_y), ((cx0 + cx1) / 2, (cy0 + cy1) / 2)):
                 isl = (ix - hw, iy - hd, ix + hw, iy + hd)
                 if self._free(isl, blocked + aisle) and isl[0] >= cx0 and isl[2] <= cx1 and isl[1] >= cy0 and isl[3] <= cy1:
