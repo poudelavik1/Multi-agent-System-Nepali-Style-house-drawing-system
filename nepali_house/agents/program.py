@@ -31,7 +31,7 @@ class ProgramAgent(Agent):
             n_shops = max(1, len(frontage) - 1)          # every road-facing bay except the stair bay
             for _ in range(n_shops):
                 self.add(b, "shop", 0, prio=2)
-            if br.wants_parking:
+            if br.parking_mode == "inside":
                 self.add(b, "parking", 0, prio=4)
             self.add(b, "toilet", 0, size="half", prio=4)   # shared toilet for shops
             self.add(b, "store", 0, size="half", prio=8)
@@ -63,7 +63,7 @@ class ProgramAgent(Agent):
             self.add(b, "kitchen", first, prio=1)
             self.add(b, "dining", first, prio=3)
             self.add(b, "toilet", first, size="half", prio=2)
-            if br.use_type == "residential" and br.wants_parking and first == 0:
+            if br.use_type == "residential" and br.parking_mode == "inside" and first == 0:
                 self.add(b, "parking", 0, prio=5)
             sleeping = res_floors[1:] or [first]
             if len(res_floors) > 1:

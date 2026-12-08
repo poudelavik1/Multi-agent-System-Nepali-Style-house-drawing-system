@@ -15,7 +15,7 @@ import pandas as pd
 import streamlit as st
 import yaml
 
-from nepali_house.orchestrator import BriefError, Orchestrator, brief_from_dict
+from nepali_house.orchestrator import ROAD_TYPES, BriefError, Orchestrator, brief_from_dict
 from nepali_house.report import write_report
 from nepali_house.units import parse_local_area, m2_to_aana
 
@@ -59,7 +59,8 @@ def load_into_state(d):
         s["points_df"] = pd.DataFrame(rows)
         edges = d.get("edges", [])
         s["edges_df"] = pd.DataFrame([{
-            "kind": e.get("kind", "neighbour"), "width": e.get("width"), "row": e.get("row"),
+            "kind": e.get("kind", "neighbour"), "type": e.get("type") or "main", "width": e.get("width"),
+            "row": e.get("row"),
             "setback": e.get("setback"), "attached": bool(e.get("attached", False)), "note": e.get("note", "")}
             for e in edges])
     else:
@@ -71,6 +72,8 @@ def load_into_state(d):
         s["sides_df"] = pd.DataFrame([{
             "side": sd, "kind": "road" if sd in roads else "neighbour",
             "road width": float(roads[sd]["width"]) if sd in roads else None,
+            "road type": (roads.get(sd, {}).get("type") or "main"),
+            "row": roads[sd].get("row") if sd in roads else None,
             "attached": bool(nbs.get(sd, {}).get("attached", False)),
             "note": nbs.get(sd, {}).get("note", "")} for sd in SIDES])
     for k, dv in (("use_type", "residential"), ("style", "urban"), ("municipality", "kathmandu"),
@@ -80,7 +83,8 @@ def load_into_state(d):
     s["floors"] = int(d.get("floors", 2))
     s["bedrooms"] = int(d.get("bedrooms", 3))
     s["terrace_floor"] = bool(d.get("terrace_floor", True))
-    s["wants_parking"] = bool(d.get("wants_parking", False))
+    s["parking"] = d.get("parking") or ("inside" if d.get("wants_parking") else "none")
+    s["garden"] = bool(d.get("garden", False))
     s["budget_lakh"] = float(d.get("budget_npr", 0) or 0) / 1e5
 
 
@@ -91,7 +95,7 @@ if "loaded" not in st.session_state:
 # Streamlit forgets the value of a widget that is not shown in a run (e.g. plot width while the irregular
 # plot table is shown). Re-assigning keeps every field's value alive when switching back and forth.
 KEEP = ["name", "owner", "plot_kitta", "ward", "plot_area_local", "units", "north_deg", "plot_type", "plot_width",
-        "plot_depth", "use_type", "style", "municipality", "floors", "bedrooms", "terrace_floor", "wants_parking",
+        "plot_depth", "use_type", "style", "municipality", "floors", "bedrooms", "terrace_floor", "parking", "garden",
         "vastu_mode", "daylight", "kitchen_style", "ceiling", "finish", "budget_lakh", "design_level"]
 for _k in KEEP:
     if _k in st.session_state:
@@ -113,7 +117,9 @@ def form_to_dict():
         sd = s["sides_df"]
         # an empty cell is NaN: pass it on as missing, brief_from_dict asks the user to fill it in
         d["roads"] = [{"side": r.side, "width": float(r["road width"]) if pd.notna(r["road width"])
-                       and r["road width"] != "" else None} for _, r in sd.iterrows() if r.kind == "road"]
+                       and r["road width"] != "" else None, "type": r.get("road type") or "main",
+                       **({"row": float(r["row"])} if pd.notna(r.get("row")) and r.get("row") != "" else {})}
+                      for _, r in sd.iterrows() if r.kind == "road"]
         d["neighbours"] = [{"side": r.side, **({"attached": True} if r.attached else {}),
                             **({"note": r.note} if r.note else {})} for _, r in sd.iterrows() if r.kind != "road"]
     else:
@@ -122,6 +128,8 @@ def form_to_dict():
         edges = []
         for _, r in sync_edges(len(d["points"])).iterrows():
             e = {"kind": r.kind}
+            if r.kind == "road":
+                e["type"] = r.get("type") or "main"
             for k in ("width", "row", "setback"):
                 if pd.notna(r[k]) and r[k] != "":
                     e[k] = float(r[k])
@@ -131,7 +139,7 @@ def form_to_dict():
                 e["note"] = r.note
             edges.append(e)
         d["edges"] = edges
-    for k in ("use_type", "style", "municipality", "floors", "terrace_floor", "bedrooms", "wants_parking",
+    for k in ("use_type", "style", "municipality", "floors", "terrace_floor", "bedrooms", "parking", "garden",
               "vastu_mode", "daylight", "kitchen_style", "ceiling", "finish", "design_level"):
         d[k] = s[k]
     d["budget_npr"] = int(round(float(s["budget_lakh"]) * 1e5))
@@ -141,15 +149,17 @@ def form_to_dict():
 def sync_edges(n):
     """keep one edge row per point (AB, BC, ...)."""
     e = st.session_state.get("edges_df", pd.DataFrame())
-    cols = ["kind", "width", "row", "setback", "attached", "note"]
+    cols = ["kind", "type", "width", "row", "setback", "attached", "note"]
     e = e.reindex(columns=cols)
     if len(e) < n:
-        extra = pd.DataFrame([{"kind": "neighbour", "width": None, "row": None, "setback": None, "attached": False,
+        extra = pd.DataFrame([{"kind": "neighbour", "type": "main", "width": None, "row": None, "setback": None,
+                               "attached": False,
                                "note": ""} for _ in range(n - len(e))])
         e = pd.concat([e, extra], ignore_index=True)
     e = e.iloc[:n].reset_index(drop=True)
     e["attached"] = e["attached"].fillna(False).astype(bool)
     e["note"] = e["note"].fillna("")
+    e["type"] = e["type"].fillna("main")
     st.session_state["edges_df"] = e
     return e
 
@@ -277,6 +287,10 @@ with tab_land:
                     "kind": st.column_config.SelectboxColumn("Road or neighbour", options=["road", "neighbour"],
                                                              required=True),
                     "road width": st.column_config.NumberColumn("Road width", min_value=0.0, step=0.5),
+                    "road type": st.column_config.SelectboxColumn("Road type", options=list(ROAD_TYPES), help="dead_end = lane up to 50 m (RoW 3 m, setback 1 m), inner = inner road over 50 m (RoW 4 m, 1.5 m), main = main road (RoW 6 m, 1.5 m), highway = enter its RoW. Values in the rule file."),
+                    "row": st.column_config.NumberColumn("RoW (optional)", min_value=0.0, step=0.5,
+                                                         help="Right-of-way (total width). Needed for a highway; "
+                                                              "otherwise the road type's value is used."),
                     "attached": st.column_config.CheckboxColumn("Built close (blank wall)"),
                     "note": st.column_config.TextColumn("Neighbour name / note"),
                 })
@@ -304,10 +318,12 @@ with tab_land:
                     "edge": st.column_config.TextColumn("Edge", disabled=True),
                     "kind": st.column_config.SelectboxColumn("Road or neighbour", options=["road", "neighbour"],
                                                              required=True),
+                    "type": st.column_config.SelectboxColumn("Road type", options=list(ROAD_TYPES), help="dead_end = lane up to 50 m (RoW 3 m, setback 1 m), inner = inner road over 50 m (RoW 4 m, 1.5 m), main = main road (RoW 6 m, 1.5 m), highway = enter its RoW. Values in the rule file."),
                     "width": st.column_config.NumberColumn("Road width", min_value=0.0, step=0.5),
                     "row": st.column_config.NumberColumn("Road RoW (optional)", min_value=0.0, step=0.5,
-                                                         help="Required right-of-way; half the shortfall is kept "
-                                                              "free for road widening."),
+                                                         help="Right-of-way (total width). Needed for a highway; "
+                                                              "otherwise the road type's value is used. Half the "
+                                                              "shortfall is kept free for road widening."),
                     "setback": st.column_config.NumberColumn("Fixed setback (optional)", min_value=0.0, step=0.1),
                     "attached": st.column_config.CheckboxColumn("Built close (blank wall)"),
                     "note": st.column_config.TextColumn("Neighbour name / note"),
@@ -350,7 +366,15 @@ with tab_house:
     c1.number_input("Floors", 1, 5, key="floors")
     c2.number_input("Bedrooms", 1, 8, key="bedrooms")
     c3.checkbox("Terrace with stair cover (mumty)", key="terrace_floor")
-    c4.checkbox("Parking on ground floor", key="wants_parking")
+    c4.selectbox("Parking", ["none", "inside", "open_sky"], key="parking",
+                 format_func={"none": "No parking", "inside": "Inside the house (ground floor)",
+                              "open_sky": "Open sky (beside the house)"}.get,
+                 help="Inside: a ground-floor bay on the road side (if the floor is full, open sky is used). "
+                      "Open sky: a 2.5 x 5.0 m bay on open land touching the road; the house is made a little "
+                      "smaller on one side if there is no room.")
+    c4.checkbox("Mini garden next to the parking", key="garden",
+                help="A planting bed (at least 3 m2, 1 m wide, up to 20 m2) touching the parking or its "
+                     "driveway, never on the driveway or the entrance path. Rules: site.garden in the rule file.")
     st.radio("Design level", ["standard", "premium"], key="design_level", horizontal=True,
              format_func={"standard": "Standard", "premium": "Premium"}.get,
              help="Premium: en-suite toilet for every bedroom, walk-in closet off the master bedroom, "

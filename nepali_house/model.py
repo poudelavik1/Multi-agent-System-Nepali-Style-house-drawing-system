@@ -12,6 +12,9 @@ class Road:
     side: str            # one of SIDES (drawing side of the plot)
     width: float         # existing road width, m
     main: bool = False   # main frontage (set by SiteAgent if not given)
+    type: str = ""       # dead_end | inner | main | highway (rule file road_types); "" = default_road_type
+    row: Optional[float] = None       # right-of-way (total width, m); overrides the road type's value
+    setback: Optional[float] = None   # fixed front setback (m, from the plot edge); overrides everything
 
 
 @dataclass
@@ -42,7 +45,13 @@ class Brief:
     terrace_floor: bool = True           # add top floor with stair cover (mumty), puja, open terrace
     vastu_mode: str = "prefer"           # strict | prefer | ignore
     bedrooms: int = 3                    # owner bedrooms (residential / mixed)
-    wants_parking: bool = False
+    wants_parking: bool = False          # old files: true = parking inside the house (same as parking: inside)
+    parking: str = ""                    # none | inside (ground-floor bay) | open_sky (outdoor bay); "" = from wants_parking
+    garden: bool = False                 # mini garden next to the parking (rules: site.garden in the rule file)
+
+    @property
+    def parking_mode(self):
+        return self.parking or ("inside" if self.wants_parking else "none")
     # comfort, style and budget
     daylight: str = "high"               # high = habitable rooms must have an outside wall or light well
     kitchen_style: str = "open"          # open (modern, open to dining, island if room allows) | closed
@@ -119,6 +128,8 @@ class Building:
     setbacks: dict = field(default_factory=dict)      # drawing side -> m
     side_kind: dict = field(default_factory=dict)     # drawing side -> road | neighbour | attached
     window_sides: set = field(default_factory=set)    # drawing sides where windows are allowed
+    road_cut: dict = field(default_factory=dict)      # rectangular plots: road side -> m kept for road widening
+    outdoor: dict = field(default_factory=dict)       # OutdoorAgent: open land, parking bay, driveway, garden
     interior_cells: list = field(default_factory=list)
     buildable: Optional[tuple[float, float, float, float]] = None
     costs: dict = field(default_factory=dict)

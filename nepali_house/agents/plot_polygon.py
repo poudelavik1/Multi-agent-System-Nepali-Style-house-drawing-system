@@ -30,13 +30,13 @@ def edge_setbacks(rules, edges, height, use_type):
     sb = rules["setbacks"]
     kind = "mixed" if use_type == "mixed" else "residential"
     nb_set = next(row[kind] for row in sb["neighbour_by_height"] if height <= row["max_h"])
+    from .site import road_rule
     out = []
     for e in edges:
         if e.get("setback") is not None:              # explicit offset given for this edge
             out.append(e["setback"])
-        elif e["kind"] == "road":
-            row = e.get("row") or sb["road_row_min"]   # road class RoW (e.g. 8 m) can be set per road edge
-            out.append(max(0.0, (row - e["width"]) / 2) + sb["road_front"])
+        elif e["kind"] == "road":                     # road type (dead_end / inner / main / highway) + RoW
+            out.append(road_rule(rules, e.get("type"), e["width"], e.get("row"))["total"])
         elif e.get("attached"):
             out.append(sb["attached_column_inset"])
         else:
@@ -181,7 +181,10 @@ def plan_polygon_plot(b, say, issue):
         ex, ey = q1[0] - q0[0], q1[1] - q0[1]
         L = math.hypot(ex, ey)
         nrm = (ey / L, -ex / L)                     # outward normal (plot is CCW)
-        b.plot_edges.append({**e, "p0": q0, "p1": q1, "length": L, "normal": nrm, "setback": sbs[k],
+        from .site import road_rule
+        cut = (road_rule(R, e.get("type"), e["width"], e.get("row"))["cut"]
+               if e["kind"] == "road" and e.get("setback") is None else 0.0)    # land kept for road widening
+        b.plot_edges.append({**e, "p0": q0, "p1": q1, "length": L, "normal": nrm, "setback": sbs[k], "cut": cut,
                              "name": f"{names[k]}{names[(k + 1) % len(names)]}"})
 
     # house sides: nearest boundary edge decides kind / windows / setback shown
@@ -230,13 +233,14 @@ def plan_polygon_plot(b, say, issue):
         if ok:
             b.window_sides.add(sname)
         if kind == "road":
-            road_sides[sname] = e["width"]
+            road_sides[sname] = e                      # the road edge this wall faces (width, type, RoW)
     # roads / neighbours in local side terms (the rest of the system speaks in sides)
     main_e = b.plot_edges[main]
     mn = main_e["normal"]
     main_side = max(outward, key=lambda s_: mn[0] * outward[s_][0] + mn[1] * outward[s_][1])
-    br.roads = [Road(main_side, main_e["width"], True)] + \
-               [Road(s_, w, False) for s_, w in road_sides.items() if s_ != main_side]
+    br.roads = [Road(main_side, main_e["width"], True, main_e.get("type", ""), main_e.get("row"))] + \
+               [Road(s_, e_["width"], False, e_.get("type", ""), e_.get("row"))
+                for s_, e_ in road_sides.items() if s_ != main_side]
     br.neighbours = [Neighbour(s_, attached=(b.side_kind[s_] == "attached")) for s_ in sides
                      if b.side_kind[s_] != "road"]
 

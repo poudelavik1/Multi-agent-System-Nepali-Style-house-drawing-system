@@ -18,6 +18,7 @@ from .agents.vastu import VastuAgent
 from .agents.access import AccessAgent
 from .agents.code_check import CodeCheckAgent
 from .agents.cost import CostAgent
+from .agents.outdoor import OutdoorAgent
 from .agents.drafting import DraftingAgent
 from .agents.elevation import ElevationAgent
 
@@ -45,6 +46,9 @@ def _merge(base, over):
             _merge(base[k], v)
         else:
             base[k] = copy.deepcopy(v)
+
+
+ROAD_TYPES = ("dead_end", "inner", "main", "highway")
 
 
 class BriefError(ValueError):
@@ -83,6 +87,17 @@ def _check_lengths(d):
         for r in d.get("roads") or []:
             if (_number(r.get("width")) or 0) <= 0:
                 probs.append(f"Road on the {r.get('side', '?')} side: enter its road width (more than 0).")
+    # road types: known name; a highway needs its right-of-way (set road by road by the Department of Roads)
+    roads = [(f"Edge {i + 1}", e) for i, e in enumerate(d.get("edges") or []) if e.get("kind") == "road"] \
+        if pts else [(f"Road on the {r.get('side', '?')} side", r) for r in d.get("roads") or []]
+    for label, r in roads:
+        t = str(r.get("type") or "")
+        if t and t not in ROAD_TYPES:
+            probs.append(f"{label}: road type must be one of {', '.join(ROAD_TYPES)} (not '{t}').")
+        if t == "highway" and (_number(r.get("row")) or 0) <= 0 and _number(r.get("setback")) is None:
+            probs.append(f"{label} is a highway: enter its right-of-way (RoW) from the Department of Roads.")
+    if str(d.get("parking") or "none") not in ("none", "inside", "open_sky"):
+        probs.append(f"Parking must be none, inside or open_sky (not '{d.get('parking')}').")
     if probs:
         raise BriefError("Please fix these inputs: " + " ".join(probs))
 
@@ -121,6 +136,11 @@ def brief_from_dict(d):
             d[key] = float(d[key]) * k
     for r in d.get("roads", []):
         r["width"] = float(r["width"]) * k
+        for key in ("row", "setback"):
+            if _number(r.get(key)) is not None:
+                r[key] = float(r[key]) * k
+            else:
+                r.pop(key, None)
     d["units"] = "ft" if k != 1.0 else "m"
     d["roads"] = [Road(**r) for r in d.get("roads", [])]
     d["neighbours"] = [Neighbour(**n) for n in d.get("neighbours", [])]
@@ -171,6 +191,7 @@ class Orchestrator:
         VastuAgent().run(b)
         AccessAgent().run(b)
         day.post(b)
+        OutdoorAgent().run(b)
         CodeCheckAgent().run(b)
         struct.check(b)
         CostAgent().run(b)
@@ -253,6 +274,10 @@ class Orchestrator:
         hints = [e.fix_hint for e in errs]
         layout_failed = any(h == "infeasible" or h.startswith(("no_place:", "access:", "needs_light:"))
                             for h in hints)
+        if "parking:open_sky" in hints and br.parking_mode == "inside":
+            br.parking = "open_sky"
+            say("Parking does not fit inside the house -> open-sky parking beside the house instead.")
+            return True
         for h in hints:
             if h.startswith("upsize:"):
                 rid = h.split(":", 1)[1]

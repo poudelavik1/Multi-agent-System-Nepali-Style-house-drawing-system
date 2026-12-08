@@ -20,6 +20,21 @@ def write_report(b, orch, out_dir):
              f" (floor height {b.rules['floor_height']:.2f} m, stair flights >= "
              f"{b.rules['structure'].get('stair_min_flight', 0.9):.2f} m, rules/premium.yaml)"
              if br.design_level == "premium" else ""), ""]
+    od = getattr(b, "outdoor", None) or {}
+    if od:
+        pk = od.get("parking")
+        L += ["## Open land, parking and garden", "",
+              f"- Open land outside the house and the road right-of-way: {od.get('open_area', 0):.1f} m2"
+              + (f" (road widening strip {od['road_strip']:.1f} m2 kept free)" if od.get("road_strip") else ""),
+              "- Parking: " + ({"inside": "inside the house, ground floor", "open_sky": "open sky, beside the house"}
+                               .get(pk["kind"]) + " ({:.1f} x {:.1f} m)".format(pk["rect"][2] - pk["rect"][0],
+                                                                                pk["rect"][3] - pk["rect"][1])
+                               if pk else "none")]
+        if od.get("garden"):
+            g = od["garden"]
+            L += [f"- Mini garden: {g[2] - g[0]:.2f} x {g[3] - g[1]:.2f} m = {(g[2] - g[0]) * (g[3] - g[1]):.1f} m2,"
+                  " next to the parking; keep it as soil and plants (not paved)"]
+        L += [""]
     if c:
         L += ["## Cost estimate (planning level, NPR)", "", "| Item | NPR |", "|---|---:|"]
         for k in ("structure_finish", "false_ceiling", "modular_kitchen", "open_terrace", "light_wells",

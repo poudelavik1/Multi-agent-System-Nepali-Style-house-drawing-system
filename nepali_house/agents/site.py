@@ -13,10 +13,35 @@ def compass(bearing):
     return COMPASS8[round((bearing % 360) / 45) % 8]
 
 
+ROAD_TYPE_NAMES = {"dead_end": "dead-end lane", "inner": "inner road", "main": "main road", "highway": "highway"}
+
+
+def road_rule(rules, rtype, width, row=None, setback=None):
+    """Front setback for a road from its type (rule file setbacks.road_types).
+    Returns dict: type, row (right-of-way, total width), cut (plot land left for widening),
+    from_row (setback from the RoW line), total (front setback from the plot edge)."""
+    sb = rules["setbacks"]
+    types = sb.get("road_types", {})
+    t = rtype or sb.get("default_road_type", "main")
+    spec = types.get(t, {"row": sb["road_row_min"], "setback": sb["road_front"]})
+    r = row if row is not None else spec.get("row")
+    if r is None:                         # highway without its RoW: fall back to the general minimum
+        r = sb["road_row_min"]
+    from_row = spec.get("setback", sb["road_front"])
+    cut = max(0.0, (r - width) / 2)
+    total = setback if setback is not None else cut + from_row
+    return {"type": t, "row": r, "cut": cut, "from_row": from_row, "total": total, "fixed": setback is not None}
+
+
 class SiteAgent(Agent):
     name = "SiteAgent"
 
     def run(self, b):
+        self._run(b)
+        if not b.errors():
+            self.reserve_open_parking(b)
+
+    def _run(self, b):
         br, rules = b.brief, b.rules
         if br.plot_polygon:
             from .plot_polygon import plan_polygon_plot
@@ -75,13 +100,20 @@ class SiteAgent(Agent):
         for s in SIDE_BEARING:
             if s in road_sides:
                 r = road_sides[s]
-                row_cut = max(0.0, (sb["road_row_min"] - r.width) / 2)   # land given up for road widening
-                b.setbacks[s] = row_cut + sb["road_front"]
+                rr = road_rule(rules, r.type, r.width, r.row, r.setback)
+                b.setbacks[s] = rr["total"]
+                b.road_cut[s] = 0.0 if rr["fixed"] else rr["cut"]   # land kept for road widening
                 b.side_kind[s] = "road"
                 b.window_sides.add(s)
-                if row_cut > 0:
-                    self.say(b, f"{s} road {r.width} m < {sb['road_row_min']} m right-of-way: "
-                                f"{row_cut:.2f} m of plot left for road widening + {sb['road_front']} m setback.")
+                name = ROAD_TYPE_NAMES.get(rr["type"], rr["type"])
+                if rr["fixed"]:
+                    self.say(b, f"{s} {name}: fixed front setback {rr['total']:.2f} m (given in the brief).")
+                elif rr["cut"] > 0:
+                    self.say(b, f"{s} {name} {r.width} m < {rr['row']} m right-of-way: {rr['cut']:.2f} m of plot "
+                                f"left for road widening + {rr['from_row']} m setback = {rr['total']:.2f} m.")
+                else:
+                    self.say(b, f"{s} {name} {r.width} m (right-of-way {rr['row']} m): "
+                                f"{rr['from_row']} m setback.")
             elif s in nb and nb[s].attached:
                 b.setbacks[s] = sb["attached_column_inset"]
                 b.side_kind[s] = "attached"
@@ -122,6 +154,70 @@ class SiteAgent(Agent):
             return
         b.buildable = (x0, y0, x1, y1)
         self.say(b, f"Buildable area after setbacks: {x1 - x0:.2f} x {y1 - y0:.2f} m.")
+
+    def reserve_open_parking(self, b):
+        """Open-sky parking: if no 2.5 x 5 m spot touching a road is free, keep one by making the house
+        smaller on one side - a deeper front yard (car parallel to the road, or facing it) or a wider side
+        strip (car driving in along the side). The option that costs the least house area is used."""
+        if b.brief.parking_mode != "open_sky" or b.buildable is None:
+            return
+        from shapely.geometry import Polygon, box
+        from .outdoor import OutdoorAgent
+        S = b.rules.get("site", {})
+        bay = S.get("parking_bay", {"width": 2.5, "length": 5.0})
+        bw, bl = bay["width"], bay["length"]
+        br = b.brief
+        plot = Polygon(b.plot_poly) if b.plot_poly else box(0, 0, br.plot_width, br.plot_depth)
+        oa = OutdoorAgent()
+        lines, strips = oa._roads(b, plot)
+
+        def spot(bld):
+            free = plot.difference(strips).difference(box(*bld)).buffer(0)
+            b_old = b.buildable
+            b.buildable = bld
+            try:
+                return oa._place_bay(b, free, lines, bay, step=0.25)
+            finally:
+                b.buildable = b_old
+        if spot(b.buildable) is not None:
+            return
+        x0, y0, x1, y1 = b.buildable
+        path = S.get("entrance_path_width", 1.2) + 0.3
+        EXTRA = (0.0, 0.5, 1.0, 1.5, 2.0) if b.plot_edges else (0.0,)
+        opts = []
+        for r in sorted(br.roads, key=lambda r: not r.main):
+            s = r.side
+            cut = b.road_cut.get(s, 0.0) if not b.plot_edges else max(
+                [e.get("cut", 0.0) for e in b.plot_edges if e["kind"] == "road"] or [0.0])
+            free_depth = b.setbacks[s] - cut                              # open land in front, past the RoW line
+            along = (x1 - x0) if s in ("bottom", "top") else (y1 - y0)   # house length along this road
+            for depth, need_along, label in ((bw, bl + path, "car parallel to the road"),
+                                             (bl, bw + path, "car facing the road")):
+                if along >= need_along:
+                    for extra in EXTRA:                                    # slanted road edges need a bit more
+                        grow = max(0.0, depth - free_depth) + 0.05 + extra
+                        opts.append((grow * along, s, grow,
+                                     f"front yard on the {s} road {grow:.2f} m deeper ({label})"))
+            for t in (("left", "right") if s in ("bottom", "top") else ("bottom", "top")):
+                if b.side_kind.get(t) == "road":
+                    continue
+                across = (y1 - y0) if t in ("left", "right") else (x1 - x0)
+                for extra in EXTRA:
+                    grow = max(0.0, bw - b.setbacks[t]) + 0.05 + extra
+                    opts.append((grow * across, t, grow, f"{t} side strip {grow:.2f} m wider (car drives in "
+                                                         f"from the {s} road)"))
+        for cost, side, grow, label in sorted(opts, key=lambda o: o[0]):
+            nb = {"bottom": (x0, y0 + grow, x1, y1), "top": (x0, y0, x1, y1 - grow),
+                  "left": (x0 + grow, y0, x1, y1), "right": (x0, y0, x1 - grow, y1)}[side]
+            if nb[2] - nb[0] < 3 or nb[3] - nb[1] < 3 or spot(nb) is None:
+                continue
+            b.buildable = nb
+            b.setbacks[side] += grow
+            self.say(b, f"Open-sky parking: {label} -> house {cost:.1f} m2 smaller on the ground "
+                        f"({nb[2] - nb[0]:.2f} x {nb[3] - nb[1]:.2f} m).")
+            return
+        self.issue(b, "warning", "Open-sky parking: no side of the house can give way for a "
+                                 f"{bw} x {bl} m bay on this plot.")
 
     # helpers used by other agents -------------------------------------------------
     @staticmethod

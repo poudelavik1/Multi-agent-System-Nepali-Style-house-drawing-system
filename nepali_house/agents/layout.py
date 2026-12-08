@@ -61,6 +61,8 @@ class LayoutAgent(Agent):
                     # --- hard filters -------------------------------------------------
                     if r.type == "shop" and r.floor == 0 and not (edge[c] & road_sides):
                         continue
+                    if r.type == "parking" and not (edge[c] & road_sides):
+                        continue                      # a car must drive in from a road
                     if r.type == "stair" and getattr(b, "stair_cells", None) and c not in b.stair_cells:
                         continue                      # only bays long enough for a dog-legged stair
                     if r.type in ("verandah", "balcony") and main_side not in edge[c]:

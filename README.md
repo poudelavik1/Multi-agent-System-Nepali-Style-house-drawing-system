@@ -73,6 +73,8 @@ The DXF files and reports for these examples are in [`samples/`](samples/).
 | **Circulation** | Every floor must be one connected route from the entrance or stair, built into the solver as a flow model. The stair is entered only at its floor-level end. Door swings never clash with each other, the stair or fixtures, and doors keep 300 mm from columns. |
 | **Modern kitchen** | Open to the dining room, with an L-counter, island, sink under the window and hob. Every fixture stays clear of door swings and of the 1.2 m landing in front of each door, and the island needs a 1.0 m aisle. |
 | **Premium design** | `design_level: premium` (or **Design level: Premium** in the dashboard) adds an en-suite toilet to every bedroom, a walk-in closet off the master bedroom and a utility / laundry room off the kitchen, with ~10 ft ceilings (3.15 m floors, 175 mm risers), 1.0 m stair flights, 25% window area, windows up to 10 ft wide and a 4'-0" main door. Bedrooms and the living room smaller than the premium sizes get a warning. If the plot can't fit the extras, they are left out one by one (utility, closet, extra en-suites) before any bedroom is cut. Every value is in `rules/premium.yaml`, with sources. |
+| **Road types** | Each road can say what it is, and gets that type's right-of-way (RoW) and setback from the rule file. `dead_end`: tole lane up to 50 m, RoW 3 m + 1.0 m setback. `inner`: inner road over 50 m, RoW 4 m + 1.5 m (both KMC bylaw 2075). `main`: main road, RoW 6 m + 1.5 m (2072 basic standards; used when no type is given). `highway`: enter its RoW from the Department of Roads. A `row:` or fixed `setback:` on a road still overrides the type. On a 4 m road the front setback is 1.0 / 1.5 / 2.5 m for dead-end / inner / main. |
+| **Parking and mini garden** | `parking: inside` puts a car bay on the ground floor on a road side (if the floor is full, open sky is used instead); `parking: open_sky` puts a 2.5 x 5.0 m bay on open land touching the road, and if there is no room the house is made a little smaller on the side that costs the least floor area. `garden: true` adds a mini garden (3-20 m2, at least 1 m wide) touching the parking or its driveway, never on the driveway or the entrance path. Kathmandu: on plots over 4 aana, 20% of the plot must be usable for parking, setback land outside the RoW counting (KMC building standard 2080). Both are drawn on the ground-floor plan. |
 | **Budget** | Prices every finish (basic / standard / premium) × false ceiling (none / PVC / gypsum / wooden) combination and chooses the best one within budget. If even the cheapest is over budget, it drops a floor. |
 | **Drawing (DXF)** | Plot, road, setbacks, grid with bubbles and dash-dot centre lines, columns, double-line walls, doors with swings, windows, tags (D1, W1, V1), opening schedule, stair with UP/DN, beds, WCs, kitchen, false-ceiling outline, dimension chains in ft-in, north arrow, title block |
 | **Elevations** | Front, right, back and left, projected from the same model: windows with chajja, doors, shop shutters, verandah posts, balcony railing, gable, floor levels, parapet, mumty |
@@ -105,6 +107,7 @@ DraftingAgent (plans, tags, schedule) + ElevationAgent (4 elevations) ─► DXF
 | VastuAgent | `agents/vastu.py` | Main door position and Vastu report |
 | AccessAgent | `agents/access.py` | Stair openings, clash-free doors, archways, kitchen back door, reachability, leftover space → godown / study / store |
 | CodeCheckAgent | `agents/code_check.py` | NBC 206 sizes, ground coverage, FAR, light plane, window setbacks, stair fit |
+| OutdoorAgent | `agents/outdoor.py` | Open land around the house: entrance path, open-sky or inside parking with its driveway, mini garden next to the parking, KMC 20% parking share |
 | CostAgent | `agents/cost.py` | Finish × ceiling options, fitting the budget |
 | DraftingAgent | `agents/drafting.py` | DXF plans, tags, schedule, dimensions, title block |
 | ElevationAgent | `agents/elevation.py` | Four elevations |
@@ -157,7 +160,7 @@ plot_depth: 16.45           # m (drawing y)
 plot_area_local: "0-6-0-0 ropani"   # cross-check with lalpurja (or "0-1-5 bigha")
 north_deg: 0                # true north, clockwise from drawing +y
 roads:
-  - {side: right, width: 4.0}         # bottom | top | left | right
+  - {side: right, width: 4.0, type: inner}   # side: bottom | top | left | right; type: see Road types above
 neighbours:
   - {side: left, note: "Mr. Thapa"}
   - {side: bottom, attached: true}    # built close: blank wall, columns 1 m inside
@@ -168,6 +171,8 @@ municipality: kathmandu     # rule file in nepali_house/rules/ (kathmandu | gaup
 floors: 2
 terrace_floor: true         # stair cover (mumty) + terrace
 bedrooms: 3
+parking: none               # none | inside (ground-floor bay) | open_sky (bay beside the house)
+garden: false               # true = mini garden next to the parking
 vastu_mode: strict          # strict | prefer | ignore
 daylight: high              # high | normal
 kitchen_style: open         # open (modular, island) | closed
@@ -238,6 +243,7 @@ Copy a rule file, edit it, and set `municipality:` in the brief.
 
 ## Changelog
 
+- **v0.7**: **Road types** per road (`dead_end` / `inner` / `main` / `highway`, KMC bylaw 2075 and the 2072 basic standards) with their own right-of-way and setback; untyped roads stay `main`. **Parking options** `none` / `inside` / `open_sky` (open-sky bay 2.5 x 5.0 m, room made beside the house when needed) and a **mini garden** next to the parking, drawn on the ground-floor plan; Kathmandu 20% parking share check (KMC 2080). New OutdoorAgent.
 - **v0.6**: **Premium design level** (`design_level: premium`, `rules/premium.yaml`): en-suite toilet for every bedroom, walk-in closet, utility / laundry room, ~10 ft ceilings, 1.0 m stair flights, 25% window area, 4'-0" main door and premium room-size targets. New example `examples/premium_family_house.yaml` (sample in `samples/Shrestha_Residence.dxf`). Also: the stair bay is sized for a full dog-legged stair; a light well that blocks the layout is moved before rooms are cut; the dashboard says what was changed and what you can change; empty road widths are caught; drawings are saved as DXF R2000 (AutoCAD 2000 and later); rectangular plots over 250 m2 now keep to the 60% ground coverage.
 - **v0.5**: **Dashboard** (`start_dashboard.bat` / `dashboard.py`) replaces hand-editing house files. It has tabs for Land, House and Design and results, a live map preview of the plot, drawing previews, cost options, warnings and downloads, and save / load of house files. The user guide (PDF) was rewritten around the dashboard. Fix: an empty design is no longer reported as success.
 - **v0.4.2**: The user guide was rewritten as a formal report (title page, contents, lists of tables and figures, abbreviations, numbered chapters, references), in Times New Roman with justified 1.5 spacing. Published as PDF.

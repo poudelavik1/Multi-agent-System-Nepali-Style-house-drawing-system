@@ -13,7 +13,8 @@ NICE = {"living": "LIVING ROOM", "flat_living": "LIVING CUM DINING", "dining": "
         "stair": "STAIR", "godown": "SHOP GODOWN", "study": "STUDY / MULTIPURPOSE", "lobby": "LOBBY", "passage": "PASSAGE", "open_terrace": "OPEN TERRACE", "verandah": "VERANDAH", "balcony": "OPEN BALCONY",
         "dress": "DRESS / W.I.C.", "utility": "UTILITY / LAUNDRY"}
 LAYERS = {"PLOT": 7, "SETBACK": 3, "ROAD": 8, "GRID": 8, "COLUMN": 1, "WALL": 7, "DOOR": 4, "WINDOW": 5,
-          "FURNITURE": 6, "CEILING": 30, "TEXT": 7, "DIM": 2, "STAIR": 7, "TITLE": 7}
+          "FURNITURE": 6, "CEILING": 30, "TEXT": 7, "DIM": 2, "STAIR": 7, "TITLE": 7, "GARDEN": 3,
+          "PARKING": 4}
 HT = 0.10   # half wall thickness (230 mm wall => 0.115, draw 0.115)
 OPEN = {"verandah", "balcony"}
 
@@ -78,6 +79,8 @@ class DraftingAgent(Agent):
 
     def draw_floor(self, b, msp, f, dx):
         br, g = b.brief, b.grid
+        if f == 0:
+            self._outdoor(b, msp, dx)
         W, D = br.plot_width, br.plot_depth
         top_floor = br.terrace_floor and f == b.n_floors - 1
         off = lambda p: (p[0] + dx, p[1])
@@ -407,6 +410,44 @@ class DraftingAgent(Agent):
             extra.append("PVC F.C.")
         if extra:
             self.T(msp, " ".join(extra), mx, ty - 0.35, 0.13)
+
+    # ---- open land: parking + mini garden (OutdoorAgent) -----------------------------------
+    def _outdoor(self, b, msp, dx):
+        od = getattr(b, "outdoor", {}) or {}
+        box_ = lambda r, layer: msp.add_lwpolyline([(r[0] + dx, r[1]), (r[2] + dx, r[1]), (r[2] + dx, r[3]),
+                                                    (r[0] + dx, r[3])], close=True, dxfattribs={"layer": layer})
+        g = od.get("garden")
+        if g:
+            box_(g, "GARDEN")
+            h = msp.add_hatch(color=3, dxfattribs={"layer": "GARDEN"})
+            h.set_pattern_fill("GRASS", scale=0.02)
+            h.paths.add_polyline_path([(g[0] + dx, g[1]), (g[2] + dx, g[1]), (g[2] + dx, g[3]), (g[0] + dx, g[3])],
+                                      is_closed=True)
+            cx, cy = (g[0] + g[2]) / 2 + dx, (g[1] + g[3]) / 2
+            vert = (g[3] - g[1]) > (g[2] - g[0]) * 1.5
+            self.T(msp, "MINI GARDEN", cx, cy + (0 if vert else 0.12), 0.16, "GARDEN", rot=90 if vert else 0)
+            self.T(msp, f"{ft_in(g[2] - g[0])} x {ft_in(g[3] - g[1])}", cx + (0.22 if vert else 0),
+                   cy - (0 if vert else 0.14), 0.11, "GARDEN", rot=90 if vert else 0)
+        pk = od.get("parking")
+        if pk and pk["kind"] == "open_sky":
+            r = pk["rect"]
+            box_(r, "PARKING")
+            # car outline 1.8 x 4.4 m, centred in the bay along its long side
+            cx, cy = (r[0] + r[2]) / 2, (r[1] + r[3]) / 2
+            long_x = (r[2] - r[0]) >= (r[3] - r[1])
+            hw, hl = (2.2, 0.9) if long_x else (0.9, 2.2)
+            box_((cx - hw, cy - hl, cx + hw, cy + hl), "PARKING")
+            self.T(msp, "PARKING (OPEN SKY)", cx + dx, cy + (0.12 if long_x else 0), 0.15, "PARKING",
+                   rot=0 if long_x else 90)
+            self.T(msp, f"{ft_in(r[2] - r[0])} x {ft_in(r[3] - r[1])}", cx + dx + (0 if long_x else 0.25),
+                   cy - (0.14 if long_x else 0), 0.11, "PARKING", rot=0 if long_x else 90)
+        dw = od.get("driveway")
+        if dw is not None and not dw.is_empty:
+            for poly in (dw.geoms if hasattr(dw, "geoms") else [dw]):
+                pts = [(x + dx, y) for x, y in poly.exterior.coords]
+                msp.add_lwpolyline(pts, close=True, dxfattribs={"layer": "PARKING", "linetype": "DASHED"})
+                c = poly.centroid
+                self.T(msp, "DRIVEWAY", c.x + dx, c.y, 0.13, "PARKING")
 
     # ---- village elements ---------------------------------------------------------------
     def _steps(self, b, msp, r, dx):

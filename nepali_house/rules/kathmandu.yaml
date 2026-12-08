@@ -2,6 +2,7 @@
 # Sources:
 #  [G2072] बस्ती विकास, सहरी योजना तथा भवन निर्माण सम्बन्धी आधारभूत मार्गदर्शन / निर्माण मापदण्ड, २०७२
 #  [KMC75] काठमाडौं महानगरपालिका भवन निर्माण मापदण्ड २०७५
+#  [KMC80] काठमाडौं महानगरपालिका भवन निर्माण मापदण्ड २०८० (news summaries, Chaitra 2080)
 #  [NBC206] NBC 206:2024 Architectural Design Requirements (Kathmandu e-BPS amended copy)
 # Ward/zone-specific values (FAR, road class ROW) must still be checked with the municipality.
 
@@ -10,6 +11,16 @@ municipality: Kathmandu Metropolitan City
 setbacks:
   road_row_min: 6.0            # [G2072] RoW at least 3 m each side of road centre
   road_front: 1.5              # [G2072] setback 1.5 m from RoW boundary on local roads
+  # Road types: each road in the brief can say which one it is (type: dead_end | inner | main | highway).
+  # row = right-of-way, total width (m); the plot gives up (row - road width) / 2 for widening.
+  # setback = distance from the RoW line to the house (m). A road without a type uses default_road_type.
+  default_road_type: main
+  road_types:
+    dead_end: {row: 3.0, setback: 1.0}   # [KMC75] dead-end lane up to 50 m long (tole lane)
+    inner:    {row: 4.0, setback: 1.5}   # [KMC75] inner road longer than 50 m
+    main:     {row: 6.0, setback: 1.5}   # [G2072] main road / public transport: RoW at least 6 m
+    highway:  {row: null, setback: 1.5}  # RoW is set road by road by the Department of Roads (e.g.
+                                         # Ring Road 62 m): enter it as row: for that road
   neighbour_by_height:         # [G2072] side/rear setback by building height (m) -> setback (m)
     - {max_h: 10.0, residential: 1.5, mixed: 2.0}
     - {max_h: 17.0, residential: 2.0, mixed: 3.0}   # non-public 2 m, public/commercial 3 m (verify by zone)
@@ -58,3 +69,16 @@ structure:                     # NBC 105 / NBC 205 practice (verify with analysi
   max_plan_aspect: 3.0
   wall_thickness: 0.23
   analysis_required_above_storeys: 3   # soil test + seismic analysis for houses over 3 storeys
+
+# Open land around the house: parking and mini garden (OutdoorAgent)
+site:
+  parking_share: 0.20          # [KMC80] plots over 4 aana: 20% of the plot area for parking; setback land
+  parking_share_above_aana: 4  #   outside the road right-of-way counts (KMC building standard 2080)
+  parking_bay: {width: 2.5, length: 5.0}   # one car, open sky or inside (common design guidance: 2.5 x 5.0 m)
+  driveway_width: 3.0          # clear width from the road to a parking bay (design guidance: single drive 3.0 m)
+  entrance_path_width: 1.2     # kept clear from the main door to the road; no garden or car on it
+  garden:                      # mini garden - design values (no Nepal bylaw sets a garden size)
+    min_area: 3.0              # m2 of planting, smaller is not worth it
+    min_width: 1.0             # m, narrowest bed that can hold plants
+    near_parking: 1.0          # m: the garden must touch / lie within this distance of the parking or its driveway
+    max_area: 20.0             # m2: "mini" - the rest of the open land stays free (play, drying, future use)

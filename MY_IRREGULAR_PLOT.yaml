@@ -22,6 +22,7 @@ points:                        # corners of the land (any number)
 
 edges:                         # one line per edge: AB, BC, CD, DE, EA
   - {kind: road, width: 13, row: 20}        # AB: road 13 ft wide, required right-of-way 20 ft
+                                            #   (or type: dead_end | inner | main | highway instead of row)
   - {kind: neighbour, note: "Mr. A"}        # BC
   - {kind: neighbour, note: "Mr. B"}        # CD
   - {kind: neighbour}                       # DE

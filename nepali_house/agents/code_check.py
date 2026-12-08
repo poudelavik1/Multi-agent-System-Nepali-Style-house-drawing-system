@@ -74,9 +74,11 @@ class CodeCheckAgent(Agent):
             self.say(b, f"FAR {far:.2f} (max {R['far_max']}) OK. Built-up {built:.1f} m2.")
 
         # light plane on main road: H <= 2 * (RoW + 2 * setback)
+        from .site import road_rule
         main = next(r for r in br.roads if r.main)
-        row = max(main.width, R["setbacks"]["road_row_min"])
-        hmax = R["light_plane_factor"] * (row + 2 * R["setbacks"]["road_front"])
+        rr = road_rule(R, main.type, main.width, main.row)        # RoW and setback of this road's type
+        row = max(main.width, rr["row"])
+        hmax = R["light_plane_factor"] * (row + 2 * rr["from_row"])
         h = br.floors * R["floor_height"]
         if h > hmax:
             self.issue(b, "error", f"Height {h:.1f} m breaks the 63.5 deg light plane from the road "

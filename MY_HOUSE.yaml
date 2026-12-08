@@ -21,7 +21,7 @@ plot_area_local: "0-5-0-0 ropani"   # ropani-aana-paisa-daam (or "0-1-5 bigha"),
 north_deg: 0                   # 0 = north is at the top of the drawing; 90 = north is to the right
 
 roads:                         # side of the plot that touches a road: bottom / top / left / right
-  - {side: bottom, width: 4.0}     # road width
+  - {side: bottom, width: 4.0, type: main}   # road width; type: dead_end (lane up to 50 m) | inner | main | highway
 neighbours:                    # the other sides
   - {side: left, note: "Mr. A"}
   - {side: right, note: "Mr. B"}
@@ -35,7 +35,8 @@ municipality: kathmandu        # kathmandu (city rules) | gaupalika (village rul
 floors: 2                      # number of full floors
 terrace_floor: true            # true = add stair cover (mumty) and open terrace on top
 bedrooms: 3
-wants_parking: false
+parking: none                  # none | inside (ground-floor bay) | open_sky (bay beside the house)
+garden: false                  # true = mini garden next to the parking
 vastu_mode: prefer             # strict | prefer | ignore
 daylight: high                 # high | normal
 kitchen_style: open            # open (modern modular) | closed
