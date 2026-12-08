@@ -1,6 +1,7 @@
 """Markdown report + PNG preview."""
 from pathlib import Path
 
+from .footprint import house_polygon
 from .units import ft_in, m2_to_aana
 
 
@@ -14,6 +15,9 @@ def write_report(b, orch, out_dir):
          f"{' + terrace/mumty' if br.terrace_floor else ''}",
          f"- Setbacks: " + ", ".join(f"{s} {v:.2f} m ({b.side_kind.get(s)}, {b.side_facing.get(s)})"
                                      for s, v in b.setbacks.items()),
+         ("- House shape: rectangle" if not b.footprint else
+          f"- House shape: L / stepped, {len(b.footprint)} of {len(b.grid.cells())} grid bays built "
+          f"({house_polygon(b).area:.1f} m2 footprint)"),
          f"- Windows allowed on: {', '.join(sorted(b.window_sides))}; inner bays lit by: "
          + (f"double-height living room in bay {b.double_height['cell']} (tall windows, lights bays "
             f"{b.double_height['borrowed']})" if b.double_height else

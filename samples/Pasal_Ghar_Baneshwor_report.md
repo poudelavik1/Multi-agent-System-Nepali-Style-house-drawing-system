@@ -2,8 +2,15 @@
 
 - Plot: 10.00 x 16.00 m (5.03 aana), **S-facing**, use: **mixed**, 3 floors + terrace/mumty
 - Setbacks: top 2.00 m (neighbour, N), right 2.00 m (neighbour, E), bottom 1.50 m (road, S), left 2.00 m (neighbour, W)
-- Windows allowed on: bottom, left, right, top; light wells: none
+- House shape: rectangle
+- Windows allowed on: bottom, left, right, top; inner bays lit by: none needed
 - Finish standard, false ceiling pvc, kitchen open, Vastu prefer
+- Design level: **standard**
+
+## Open land, parking and garden
+
+- Open land outside the house and the road right-of-way: 85.0 m2
+- Parking: none
 
 ## Cost estimate (planning level, NPR)
 
@@ -75,6 +82,7 @@ Built-up: 2,695 sq ft; budget NPR 15,000,000
 [SiteAgent] Road on: bottom (S, 6.0 m). Plot is S-facing.
 [SiteAgent] Plot 10.00 x 16.00 m = 160.0 m2 = 5.03 aana.
 [SiteAgent] Building height ~9.0 m (3 floors + mumty) -> neighbour setback 2.0 m (mixed).
+[SiteAgent] bottom main road 6.0 m (right-of-way 6.0 m): 1.5 m setback.
 [SiteAgent] Windows allowed on: top (N, neighbour), right (E, neighbour), bottom (S, road), left (W, neighbour).
 [SiteAgent] Buildable area after setbacks: 6.00 x 12.50 m.
 [StructureAgent] Stair bay: equal bays were too short for a dog-legged stair -> one row of bays made 4.43 m for the stair, the others 4.04 m.
@@ -95,7 +103,8 @@ Built-up: 2,695 sq ft; budget NPR 15,000,000
 [AccessAgent] 1 unused passage bay(s) turned into shop godown / study / store rooms.
 [AccessAgent] 14 doors placed with clash-free swings; stair entered at its floor-level end on 3 floor(s) through an opening (no door onto the flights).
 [DaylightAgent] WARNING: family1_F2: window 2.40 m wide is short of the 2.50 m target for a well-lit room.
-[DaylightAgent] Placed 7 windows (20% of floor area target) and 4 toilet ventilators; north/east walls preferred, west avoided.
+[DaylightAgent] Placed 11 windows (20% of floor area target, plus extra windows on every other allowed outside wall) and 4 toilet ventilators; north/east walls preferred, west avoided.
+[OutdoorAgent] Parking share: 85.0 m2 of open / setback land outside the right-of-way >= 20% of the plot (32.0 m2) OK.
 [CodeCheckAgent] Ground coverage 47% (max 70%) OK.
 [CodeCheckAgent] FAR 1.56 (max 1.75) OK. Built-up 250.4 m2.
 [CodeCheckAgent] Light plane: 9.0 m <= 18.0 m OK.

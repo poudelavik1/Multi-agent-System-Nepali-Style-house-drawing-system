@@ -101,7 +101,9 @@ class AccessAgent(Agent):
         top = b.n_floors - 1
         for r in b.rooms:
             if r.type == "passage" and r.id not in used and not (b.brief.terrace_floor and r.floor == top):
-                lit = bool(set(_edge_sides(b, r)) & b.window_sides)
+                from ..footprint import outside_pieces, window_ok
+                lit = any(window_ok(b, q0, q1, sd) for sd in ("left", "right", "bottom", "top")
+                          for q0, q1 in outside_pieces(b, r.rect, sd))
                 hab = b.rules["rooms"]["habitable"]
                 wall = b.rules["structure"]["wall_thickness"]
                 cw, cd = r.rect[2] - r.rect[0] - wall, r.rect[3] - r.rect[1] - wall
@@ -361,11 +363,6 @@ class AccessAgent(Agent):
 
 
 def _edge_sides(b, r, e=1e-6):
-    x0, y0, x1, y1 = b.buildable
-    rx0, ry0, rx1, ry1 = r.rect
-    out = []
-    if abs(rx0 - x0) < e: out.append("left")
-    if abs(rx1 - x1) < e: out.append("right")
-    if abs(ry0 - y0) < e: out.append("bottom")
-    if abs(ry1 - y1) < e: out.append("top")
-    return out
+    """sides of a room that are (partly) outside walls - any house shape"""
+    from ..footprint import rect_outside_sides
+    return rect_outside_sides(b, r.rect)

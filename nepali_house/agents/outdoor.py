@@ -41,7 +41,8 @@ class OutdoorAgent(Agent):
             return
         plot = Polygon(b.plot_poly) if b.plot_poly else box(0, 0, br.plot_width, br.plot_depth)
         road_lines, strips = self._roads(b, plot)
-        house = box(*b.buildable)
+        from ..footprint import house_polygon
+        house = house_polygon(b)
         open_land = plot.difference(strips).difference(house).buffer(0)
         out = b.outdoor = {"open_area": open_land.area, "road_strip": strips.area}
 
@@ -139,9 +140,8 @@ class OutdoorAgent(Agent):
 
     @staticmethod
     def _road_side_of(b, rect, e=1e-6):
-        x0, y0, x1, y1 = b.buildable
-        on = {"left": abs(rect[0] - x0) < e, "right": abs(rect[2] - x1) < e,
-              "bottom": abs(rect[1] - y0) < e, "top": abs(rect[3] - y1) < e}
+        from ..footprint import rect_outside_sides
+        on = {s: s in rect_outside_sides(b, rect) for s in ("left", "right", "bottom", "top")}
         roads = [r for r in b.brief.roads if on[r.side]]
         roads.sort(key=lambda r: not r.main)
         return roads[0].side if roads else None

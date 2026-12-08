@@ -2,8 +2,15 @@
 
 - Plot: 11.60 x 16.45 m (6.00 aana), **E-facing**, use: **residential**, 2 floors + terrace/mumty
 - Setbacks: top 1.50 m (neighbour, N), right 2.50 m (road, E), bottom 1.00 m (attached, S), left 1.50 m (neighbour, W)
-- Windows allowed on: left, right, top; light wells: none
+- House shape: rectangle
+- Windows allowed on: left, right, top; inner bays lit by: none needed
 - Finish basic, false ceiling gypsum, kitchen open, Vastu strict
+- Design level: **standard**
+
+## Open land, parking and garden
+
+- Open land outside the house and the road right-of-way: 68.3 m2 (road widening strip 16.4 m2 kept free)
+- Parking: none
 
 ## Cost estimate (planning level, NPR)
 
@@ -70,7 +77,7 @@ Built-up: 2,593 sq ft; budget NPR 14,000,000
 [SiteAgent] Road on: right (E, 4.0 m). Plot is E-facing.
 [SiteAgent] Plot 11.60 x 16.45 m = 190.8 m2 = 6.00 aana.
 [SiteAgent] Building height ~6.0 m (2 floors + mumty) -> neighbour setback 1.5 m (residential).
-[SiteAgent] right road 4.0 m < 6.0 m right-of-way: 1.00 m of plot left for road widening + 1.5 m setback.
+[SiteAgent] right main road 4.0 m < 6.0 m right-of-way: 1.00 m of plot left for road widening + 1.5 m setback = 2.50 m.
 [SiteAgent] bottom (S) side towards neighbour built close: columns 1.0 m inside boundary, BLANK wall (no windows, < 1.5 m).
 [SiteAgent] Windows allowed on: top (N, neighbour), right (E, road), left (W, neighbour). Blank walls: bottom (S)
 [SiteAgent] Buildable area after setbacks: 7.60 x 13.95 m.
@@ -87,7 +94,8 @@ Built-up: 2,593 sq ft; budget NPR 14,000,000
 [VastuAgent] Vastu: 14/15 rooms in a preferred zone.
 [AccessAgent] 11 doors placed with clash-free swings; stair entered at its floor-level end on 4 floor(s) through an opening (no door onto the flights).
 [DaylightAgent] WARNING: dining1_F0: window 2.27 m wide is short of the 2.41 m target for a well-lit room.
-[DaylightAgent] Placed 8 windows (20% of floor area target) and 3 toilet ventilators; north/east walls preferred, west avoided.
+[DaylightAgent] Placed 9 windows (20% of floor area target, plus extra windows on every other allowed outside wall) and 3 toilet ventilators; north/east walls preferred, west avoided.
+[OutdoorAgent] Parking share: 68.3 m2 of open / setback land outside the right-of-way >= 20% of the plot (38.2 m2) OK.
 [CodeCheckAgent] Ground coverage 56% (max 70%) OK.
 [CodeCheckAgent] FAR 1.26 (max 1.75) OK. Built-up 240.9 m2.
 [CodeCheckAgent] Light plane: 6.0 m <= 18.0 m OK.

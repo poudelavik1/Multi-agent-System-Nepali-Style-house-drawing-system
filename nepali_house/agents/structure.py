@@ -35,7 +35,9 @@ class StructureAgent(Agent):
             self.say(b, "Village style: 8'-0\" front bay on the road side for verandah / balcony.")
         xs, ys = self._fit_stair(b, xs, ys)
         b.grid = Grid(xs, ys)
-        b.stair_cells = [c for c in b.grid.cells() if self.stair_fits(b, b.grid.cell_rect(c))]
+        self._footprint(b)
+        from ..footprint import cells as built_cells
+        b.stair_cells = [c for c in sorted(built_cells(b)) if self.stair_fits(b, b.grid.cell_rect(c))]
         nx, ny = len(xs) - 1, len(ys) - 1
         sx = sorted({round(xs[k + 1] - xs[k], 2) for k in range(nx)})
         sy = sorted({round(ys[k + 1] - ys[k], 2) for k in range(ny)})
@@ -45,6 +47,94 @@ class StructureAgent(Agent):
                     f"Same grid on every floor (no floating columns).")
         if b.brief.style != "village" and min(L / nx, B / ny) < s["min_span"]:
             self.say(b, "Note: one bay direction is below the preferred minimum span; rooms may feel narrow.")
+
+    # house shape ----------------------------------------------------------------------------
+    @staticmethod
+    def footprint_mode(b):
+        return b.brief.footprint or b.rules.get("footprint", {}).get("default", "rectangle")
+
+    def _footprint(self, b):
+        """Irregular plots: build only the bays that fit inside the setbacks (the grid may cover more than the
+        largest rectangle), keeping ground coverage within the limit. Rectangular plots start with every bay."""
+        from shapely.geometry import box
+        from ..footprint import connected
+        b.footprint = []
+        if self.footprint_mode(b) != "auto" or b.buildable_poly is None:
+            return
+        g = b.grid
+        bp = b.buildable_poly.buffer(0.02)
+        inside = [c for c in g.cells() if bp.contains(box(*g.cell_rect(c)))]
+        if len(inside) == len(g.cells()):
+            return
+        area = lambda cs: sum((g.cell_rect(c)[2] - g.cell_rect(c)[0]) * (g.cell_rect(c)[3] - g.cell_rect(c)[1])
+                              for c in cs)
+        cap = next(x["max"] for x in b.rules["ground_coverage"] if b.plot_area <= x["max_plot_m2"]) * b.plot_area
+        main = next(r for r in b.brief.roads if r.main).side
+        rear_key = {"bottom": lambda c: -c[1], "top": lambda c: c[1], "left": lambda c: -c[0],
+                    "right": lambda c: c[0]}[main]
+        keep = list(inside)
+        while area(keep) > cap and len(keep) > 1:             # ground coverage: drop bays from the back
+            opts = [c for c in keep if connected(set(keep) - {c})]
+            if not opts:
+                break
+            keep.remove(min(opts, key=rear_key))
+        if not connected(keep) or len(keep) < b.rules.get("footprint", {}).get("min_bays", 4):
+            self.say(b, "House shape: the bays inside the setbacks don't form one piece -> rectangle kept.")
+            b.footprint = []
+            return
+        b.footprint = sorted(keep)
+        self.say(b, f"House shape follows the plot: {len(keep)} of {len(g.cells())} bays built "
+                    f"({area(keep):.1f} m2 footprint), the rest of the grid lies outside the setbacks.")
+
+    def trim_for_program(self, b, keep_back=0):
+        """Fewer rooms than bays: drop spare bays (back corners first) so the house becomes an L / stepped shape
+        with more open land. Never drops a bay on the main road side, the last stair bay, a light well or the
+        double-height bay, and keeps the house in one piece. keep_back = bays to keep after a failed layout.
+        Returns the number of bays dropped."""
+        from ..footprint import cells as built_cells, connected, cell_outside_sides
+        if self.footprint_mode(b) != "auto":
+            return 0
+        F = b.rules.get("footprint", {})
+        cs = set(built_cells(b))
+        need = max(sum(2 if r.size == "full" else 1 for r in b.rooms_on(f)) for f in range(b.n_floors))
+        need += F.get("spare_half_bays", 3)
+        fixed = set(b.light_wells) | ({b.double_height["cell"]} if b.double_height else set())
+        main = next(r for r in b.brief.roads if r.main).side
+        rear_key = {"bottom": lambda c: c[1], "top": lambda c: -c[1], "left": lambda c: c[0],
+                    "right": lambda c: -c[0]}[main]
+        dropped = []
+        while True:
+            if 2 * (len(cs) - 1 - len(b.light_wells)) < need or len(cs) - 1 < F.get("min_bays", 4):
+                break
+            stairs = [c for c in cs if c in getattr(b, "stair_cells", [])]
+            opts = []
+            for c in cs:
+                if c in fixed or main in cell_outside_sides(b, c) or (stairs == [c]):
+                    continue
+                rest = cs - {c}
+                if not connected(rest):
+                    continue
+                n_out = len([1 for di, dj in ((1, 0), (-1, 0), (0, 1), (0, -1)) if (c[0] + di, c[1] + dj) not in cs])
+                if n_out < 2:
+                    continue                                  # only corner bays: keeps an L / stepped outline
+                opts.append(c)
+            if not opts:
+                break
+            c = max(opts, key=lambda c: (rear_key(c), -abs(c[0] - (b.grid.nx - 1) / 2) if main in ("bottom", "top")
+                                         else -abs(c[1] - (b.grid.ny - 1) / 2)))
+            cs.remove(c)
+            b.footprint = sorted(cs)
+            dropped.append(c)
+        for _ in range(min(keep_back, len(dropped))):         # a failed layout asked for some bays back
+            cs.add(dropped.pop())
+        if not dropped:
+            b.footprint = [] if len(cs) == len(b.grid.cells()) else sorted(cs)
+            return 0
+        b.footprint = sorted(cs)
+        b.stair_cells = [c for c in getattr(b, "stair_cells", []) if c in cs]
+        self.say(b, f"House shape: the rooms need fewer bays than the grid has -> {len(dropped)} spare corner "
+                    f"bay(s) {dropped} left open (garden / yard), house is {len(cs)} bays.")
+        return len(dropped)
 
     # stair bay ------------------------------------------------------------------------------
     @staticmethod
@@ -140,6 +230,18 @@ class StructureAgent(Agent):
             if i in (0, g.nx - 1) and j in (0, g.ny - 1) and g.nx * g.ny > 4:
                 self.issue(b, "info", "Stair core sits in a corner bay: if the stair walls are RCC, "
                                       "check torsional irregularity.")
+        from ..footprint import reentrant_projections, is_full
+        if not is_full(b):
+            px, py = reentrant_projections(b)
+            lim = b.rules.get("footprint", {}).get("reentrant_limit", 0.15)
+            if min(px, py) > lim:
+                self.issue(b, "warning", f"L / stepped plan: past an inside corner the building projects {px:.0%} and "
+                                         f"{py:.0%} of the plan size (both > {lim:.0%}: re-entrant corner "
+                                         "irregularity, IS 1893 Table 5 / NBC 105) - provide a seismic separation "
+                                         "joint at the corner or a full 3D analysis.")
+            else:
+                self.say(b, f"L / stepped plan: inside-corner projections {px:.0%} / {py:.0%} - not both above "
+                            f"{lim:.0%}, regular in plan.")
         if b.double_height:
             self.issue(b, "info", f"Double-height room in bay {b.double_height['cell']}: first-floor slab left out "
                                   "there - keep the beams on all four sides at first-floor level (they tie the "

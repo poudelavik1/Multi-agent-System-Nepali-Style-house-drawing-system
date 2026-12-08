@@ -57,8 +57,8 @@ class CodeCheckAgent(Agent):
 
         # ground coverage and FAR
         plot = b.plot_area
-        x0, y0, x1, y1 = b.buildable
-        foot = (x1 - x0) * (y1 - y0)
+        from ..footprint import house_polygon
+        foot = house_polygon(b).area
         gc_max = next(g["max"] for g in R["ground_coverage"] if plot <= g["max_plot_m2"])
         gc = foot / plot
         if gc > gc_max:
@@ -88,7 +88,8 @@ class CodeCheckAgent(Agent):
 
         # doors and windows on blank walls
         for w in b.windows:
-            if w["dir"] not in ("light well", "verandah", "balcony", "double height") and w["side"] not in b.window_sides:
+            from ..footprint import window_ok
+            if w["dir"] not in ("light well", "verandah", "balcony", "double height") and                     not window_ok(b, w["p0"], w["p1"], w["side"]):
                 self.issue(b, "error", f"Window in {w['room']} on {w['side']} wall within "
                                        f"{R['setbacks']['window_min']} m of neighbour - not allowed.")
         if br.floors > R["structure"]["analysis_required_above_storeys"]:
@@ -98,8 +99,8 @@ class CodeCheckAgent(Agent):
 
     @staticmethod
     def built_up_area(b):
-        x0, y0, x1, y1 = b.buildable
-        foot = (x1 - x0) * (y1 - y0)
+        from ..footprint import house_polygon
+        foot = house_polygon(b).area
         area = foot * b.brief.floors
         if b.brief.terrace_floor:
             top = b.n_floors - 1

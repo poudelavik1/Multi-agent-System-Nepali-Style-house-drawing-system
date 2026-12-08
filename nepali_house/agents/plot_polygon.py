@@ -164,6 +164,23 @@ def plan_polygon_plot(b, say, issue):
     bp = affinity.translate(bp, -minx, -miny)
     x0, y0, x1, y1, area = r
     b.buildable = (x0 - minx, y0 - miny, x1 - minx, y1 - miny)
+    # house shape: a grid over the whole buildable area, building only the bays inside it, often gives much more
+    # floor than the largest rectangle (StructureAgent keeps those bays and the ground-coverage limit)
+    mode = br.footprint or R.get("footprint", {}).get("default", "rectangle")
+    if mode == "auto":
+        gx0, gy0, gx1, gy1 = bp.bounds
+        nx, ny = max(1, math.ceil((gx1 - gx0) / s["max_span"])), max(1, math.ceil((gy1 - gy0) / s["max_span"]))
+        xs = [gx0 + (gx1 - gx0) * k / nx for k in range(nx + 1)]
+        ys = [gy0 + (gy1 - gy0) * k / ny for k in range(ny + 1)]
+        inside = [box(xs[a_], ys[c_], xs[a_ + 1], ys[c_ + 1]) for a_ in range(nx) for c_ in range(ny)
+                  if bp.buffer(0.02).contains(box(xs[a_], ys[c_], xs[a_ + 1], ys[c_ + 1]))]
+        grid_area = min(sum(q.area for q in inside), cap)
+        if grid_area > 1.10 * area and len(inside) >= R.get("footprint", {}).get("min_bays", 4):
+            say(f"House shape: a grid over the whole buildable area fits {grid_area:.1f} m2 of bays against "
+                f"{area:.1f} m2 for the largest rectangle -> the house follows the plot (L / stepped).")
+            b.buildable = (gx0, gy0, gx1, gy1)
+            x0, y0, x1, y1 = gx0 + minx, gy0 + miny, gx1 + minx, gy1 + miny
+            area = grid_area
     br.plot_width = max(p[0] for p in lp)
     br.plot_depth = max(p[1] for p in lp)
     br.north_deg = (br.north_deg - math.degrees(ang)) % 360

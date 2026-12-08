@@ -55,6 +55,9 @@ class DraftingAgent(Agent):
         doc.layers.get("CEILING").dxf.linetype = "DASHED"
         msp = doc.modelspace()
         br = b.brief
+        from ..footprint import house_polygon, cells as built_cells
+        self._hp = house_polygon(b)          # house outline (any shape) for wall corners, parapet, site plan
+        self._built = built_cells(b)
         gap = 8.0
         pitch = br.plot_width + gap
         for f in range(b.n_floors):
@@ -170,16 +173,14 @@ class DraftingAgent(Agent):
                 if r.type in OPEN:
                     continue
                 for side in ("bottom", "top", "left", "right"):
-                    seg = self._perimeter_seg(b, r, side)
-                    if not seg:
-                        continue
-                    self._wall_line(msp, r, seg, side, +ht, cuts_for, dx, extend=True, b=b)
+                    for seg in self._perimeter_pieces(b, r, side):
+                        self._wall_line(msp, r, seg, side, +ht, cuts_for, dx, extend=True, b=b)
         for r in rooms:
             if r.type == "open_terrace":
                 continue
             for side in ("bottom", "top", "left", "right"):
                 seg = self._room_side_seg(r, side)
-                on_perim = self._perimeter_seg(b, r, side) is not None
+                on_perim = bool(self._perimeter_pieces(b, r, side))
                 if r.type in OPEN and on_perim:
                     continue                       # verandah / balcony: open on the outside
                 h = ht if on_perim else self.hi    # 9" outer wall, 5" partition in village style
@@ -191,10 +192,12 @@ class DraftingAgent(Agent):
                 self._steps(b, msp, r, dx)
             elif r.type == "balcony":
                 self._railing(b, msp, r, dx)
-        if top_floor:  # parapet
+        if top_floor:  # parapet along the house outline (any shape)
             for d_ in (0, 0.115):
-                msp.add_lwpolyline([off(p) for p in [(x0 + d_, y0 + d_), (x1 - d_, y0 + d_), (x1 - d_, y1 - d_),
-                                                     (x0 + d_, y1 - d_)]], close=True, dxfattribs={"layer": "WALL"})
+                ring = self._hp.buffer(-d_, join_style=2) if d_ else self._hp
+                for poly in (ring.geoms if hasattr(ring, "geoms") else [ring]):
+                    msp.add_lwpolyline([off(p) for p in list(poly.exterior.coords)[:-1]], close=True,
+                                       dxfattribs={"layer": "WALL"})
 
         # light wells
         for c in b.light_wells:
@@ -207,8 +210,10 @@ class DraftingAgent(Agent):
 
         # columns
         cs = b.rules["structure"]["column_size"] / 2
-        for x in g.xs:
-            for y in g.ys:
+        for ii, x in enumerate(g.xs):
+            for jj, y in enumerate(g.ys):
+                if not any((ii + a_, jj + c_) in self._built for a_ in (-1, 0) for c_ in (-1, 0)):
+                    continue                       # no built bay at this grid node (L / stepped house)
                 if top_floor and not self._column_needed_on_terrace(b, x, y, rooms):
                     continue
                 pts = [off(p) for p in [(x - cs, y - cs), (x + cs, y - cs), (x + cs, y + cs), (x - cs, y + cs)]]
@@ -259,16 +264,23 @@ class DraftingAgent(Agent):
         return {"bottom": ((x0, y0), (x1, y0)), "top": ((x0, y1), (x1, y1)),
                 "left": ((x0, y0), (x0, y1)), "right": ((x1, y0), (x1, y1))}[side]
 
-    def _perimeter_seg(self, b, r, side):
-        x0, y0, x1, y1 = b.buildable
-        seg = self._room_side_seg(r, side)
-        (px, py), (qx, qy) = seg
-        e = 1e-6
-        if side == "bottom" and abs(py - y0) < e: return seg
-        if side == "top" and abs(py - y1) < e: return seg
-        if side == "left" and abs(px - x0) < e: return seg
-        if side == "right" and abs(px - x1) < e: return seg
-        return None
+    def _perimeter_pieces(self, b, r, side):
+        """pieces of the room's side that are outside wall (any house shape)"""
+        from ..footprint import outside_pieces
+        return outside_pieces(b, r.rect, side)
+
+    def _end_adjust(self, pt, tangent, outward):
+        """outer wall face at the end of a piece: +1 run on (outside corner), -1 stop short (inside corner of an
+        L), 0 the wall carries straight on (next room)"""
+        from shapely.geometry import Point
+        e = 0.05
+        bo = Point(pt[0] + tangent[0] * e + outward[0] * e, pt[1] + tangent[1] * e + outward[1] * e)
+        bi = Point(pt[0] + tangent[0] * e - outward[0] * e, pt[1] + tangent[1] * e - outward[1] * e)
+        if self._hp.contains(bo):
+            return -1
+        if not self._hp.contains(bi):
+            return 1
+        return 0
 
     def _wall_line(self, msp, r, seg, side, offset, cuts_for, dx, extend=False, b=None):
         """Draw one face of the wall on a room edge. offset<0 = inside face, >0 = outside face."""
@@ -280,9 +292,8 @@ class DraftingAgent(Agent):
             if offset < 0:
                 lo, hi = lo + ins, hi - ins
             elif extend:
-                x0, _, x1, _ = b.buildable
-                if abs(lo - x0) < 1e-6: lo -= ins
-                if abs(hi - x1) < 1e-6: hi += ins
+                lo -= ins * self._end_adjust((lo, py), (-1, 0), out)
+                hi += ins * self._end_adjust((hi, py), (1, 0), out)
             cuts = cuts_for(r, "y", py)
             y = py + out[1] * offset
             for a, c in subtract(lo, hi, cuts):
@@ -297,9 +308,8 @@ class DraftingAgent(Agent):
             if offset < 0:
                 lo, hi = lo + ins, hi - ins
             elif extend:
-                _, y0, _, y1 = b.buildable
-                if abs(lo - y0) < 1e-6: lo -= ins
-                if abs(hi - y1) < 1e-6: hi += ins
+                lo -= ins * self._end_adjust((px, lo), (0, -1), out)
+                hi += ins * self._end_adjust((px, hi), (0, 1), out)
             cuts = cuts_for(r, "x", px)
             x = px + out[0] * offset
             for a, c in subtract(lo, hi, cuts):
@@ -477,10 +487,8 @@ class DraftingAgent(Agent):
 
     def _railing(self, b, msp, r, dx):
         """balcony railing on the open (perimeter) edges"""
-        for side in ("bottom", "top", "left", "right"):
-            seg = self._perimeter_seg(b, r, side)
-            if not seg:
-                continue
+        for side, seg in [(sd, sg) for sd in ("bottom", "top", "left", "right")
+                          for sg in self._perimeter_pieces(b, r, side=sd)]:
             (px, py), (qx, qy) = seg
             for o in (0.03, 0.10):
                 if py == qy:
@@ -888,14 +896,16 @@ class DraftingAgent(Agent):
             msp.add_lwpolyline([S(to_survey(p)) for p in list(b.buildable_poly.exterior.coords)[:-1]], close=True,
                                dxfattribs={"layer": "SETBACK"})
         x0, y0, x1, y1 = b.buildable
-        house = [S(to_survey(p)) for p in ((x0, y0), (x1, y0), (x1, y1), (x0, y1))]
+        house = [S(to_survey(p)) for p in list(self._hp.exterior.coords)[:-1]]
         msp.add_lwpolyline(house, close=True, dxfattribs={"layer": "WALL", "const_width": 0.06})
         hatch = msp.add_hatch(color=8, dxfattribs={"layer": "WALL"})
         hatch.set_pattern_fill("ANSI31", scale=0.05)
         hatch.paths.add_polyline_path(house, is_closed=True)
         hc = S(to_survey(((x0 + x1) / 2, (y0 + y1) / 2)))
         self.T(msp, "PROPOSED BUILDING", hc[0], hc[1] + 0.3, 0.3)
-        self.T(msp, f"{(x1 - x0) * u:.2f} x {(y1 - y0) * u:.2f} {un}", hc[0], hc[1] - 0.2, 0.22)
+        from ..footprint import is_full
+        self.T(msp, f"{(x1 - x0) * u:.2f} x {(y1 - y0) * u:.2f} {un}" if is_full(b) else
+               f"L / stepped, {self._hp.area * u * u:.1f} {un}2", hc[0], hc[1] - 0.2, 0.22)
         if b.open_space:
             p = S(to_survey(b.open_space[:2]))
             self.T(msp, f"OPEN / PARKING {b.open_space[2]:.1f} m2", p[0], p[1], 0.2)

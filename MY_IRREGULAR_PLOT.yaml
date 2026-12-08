@@ -41,6 +41,7 @@ bedrooms: 3
 vastu_mode: prefer
 daylight: high
 daylight_strategy: double_height
+footprint: auto
 kitchen_style: open
 ceiling: gypsum
 finish: standard

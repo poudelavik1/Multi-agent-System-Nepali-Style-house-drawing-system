@@ -48,6 +48,7 @@ class Brief:
     wants_parking: bool = False          # old files: true = parking inside the house (same as parking: inside)
     parking: str = ""                    # none | inside (ground-floor bay) | open_sky (outdoor bay); "" = from wants_parking
     garden: bool = False                 # mini garden next to the parking (rules: site.garden in the rule file)
+    footprint: str = ""                  # auto (L / stepped shapes when they help) | rectangle ("" = rule file)
 
     @property
     def parking_mode(self):
@@ -139,6 +140,7 @@ class Building:
     # DaylightAgent
     light_wells: list = field(default_factory=list)   # grid cells kept open to sky on all floors
     double_height: dict = field(default_factory=dict) # {"cell", "borrowed": [cells lit through it], "candidates"}
+    footprint: list = field(default_factory=list)     # built bays (empty = every bay of the grid: a rectangle)
     windows: list = field(default_factory=list)       # dicts: floor, room, p0, p1, outward(side), kind
     cost: dict = field(default_factory=dict)          # CostAgent breakdown
     # polygon plots (local frame: house axis-aligned)

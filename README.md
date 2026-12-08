@@ -53,6 +53,13 @@ Inputs can be saved and reopened as a house file (.yaml) from the left panel. Yo
 ![Village elevations](docs/images/village_elevations.png)
 ![Opening schedule](docs/images/village_opening_schedule.png)
 
+### Premium house: L-shaped plan, double-height living room lights the inner bays
+The rooms needed fewer bays than the grid, so the back-left corner is left open as a yard (an L-shaped house).
+Ground floor: living room with a tall window (WT1). First floor: the bay above is open to below, with a railing;
+the rooms around it get daylight through internal glazed openings. Also en-suites, walk-in closet and laundry.
+![Double-height plans](docs/images/double_height_plans.png)
+![Double-height front elevation](docs/images/double_height_elevation.png)
+
 The DXF files and reports for these examples are in [`samples/`](samples/).
 
 ---
@@ -73,6 +80,7 @@ The DXF files and reports for these examples are in [`samples/`](samples/).
 | **Circulation** | Every floor must be one connected route from the entrance or stair, built into the solver as a flow model. The stair is entered only at its floor-level end. Door swings never clash with each other, the stair or fixtures, and doors keep 300 mm from columns. |
 | **Modern kitchen** | Open to the dining room, with an L-counter, island, sink under the window and hob. Every fixture stays clear of door swings and of the 1.2 m landing in front of each door, and the island needs a 1.0 m aisle. |
 | **Premium design** | `design_level: premium` (or **Design level: Premium** in the dashboard) adds an en-suite toilet to every bedroom, a walk-in closet off the master bedroom and a utility / laundry room off the kitchen, with ~10 ft ceilings (3.15 m floors, 175 mm risers), 1.0 m stair flights, 25% window area, windows up to 10 ft wide and a 4'-0" main door. Bedrooms and the living room smaller than the premium sizes get a warning. If the plot can't fit the extras, they are left out one by one (utility, closet, extra en-suites) before any bedroom is cut. Every value is in `rules/premium.yaml`, with sources. |
+| **House shape** | The house is a set of bays of one regular column grid, so it can be an L, T or stepped shape (`footprint: auto`, the default; `rectangle` keeps the old behaviour). On an irregular plot the grid can cover all the land inside the setbacks and the house uses every bay that fits (an L-shaped test plot got 196.8 m2 instead of 151.2 m2 for the largest rectangle). When the rooms need fewer bays than the grid has, spare back corners are left open as yard / garden; if that layout fails, bays are added back. Outside walls in an L's inner corner get windows only with 1.5 m to the boundary and 3 m to the house's own other wing. L shapes are checked for re-entrant corners (IS 1893 Table 5 / NBC 105: both projections > 15% = irregular, a separation joint or 3D analysis is advised). Values in `footprint:` in the rule files. |
 | **Road types** | Each road can say what it is, and gets that type's right-of-way (RoW) and setback from the rule file. `dead_end`: tole lane up to 50 m, RoW 3 m + 1.0 m setback. `inner`: inner road over 50 m, RoW 4 m + 1.5 m (both KMC bylaw 2075). `main`: main road, RoW 6 m + 1.5 m (2072 basic standards; used when no type is given). `highway`: enter its RoW from the Department of Roads. A `row:` or fixed `setback:` on a road still overrides the type. On a 4 m road the front setback is 1.0 / 1.5 / 2.5 m for dead-end / inner / main. |
 | **Parking and mini garden** | `parking: inside` puts a car bay on the ground floor on a road side (if the floor is full, open sky is used instead); `parking: open_sky` puts a 2.5 x 5.0 m bay on open land touching the road, and if there is no room the house is made a little smaller on the side that costs the least floor area. `garden: true` adds a mini garden (3-20 m2, at least 1 m wide) touching the parking or its driveway, never on the driveway or the entrance path. Kathmandu: on plots over 4 aana, 20% of the plot must be usable for parking, setback land outside the RoW counting (KMC building standard 2080). Both are drawn on the ground-floor plan. |
 | **Budget** | Prices every finish (basic / standard / premium) × false ceiling (none / PVC / gypsum / wooden) combination and chooses the best one within budget. If even the cheapest is over budget, it drops a floor. |
@@ -176,6 +184,7 @@ garden: false               # true = mini garden next to the parking
 vastu_mode: strict          # strict | prefer | ignore
 daylight: high              # high | normal
 daylight_strategy: double_height   # double_height | light_well (bays with no outside wall)
+footprint: auto             # auto (L / stepped house when it helps) | rectangle
 kitchen_style: open         # open (modular, island) | closed
 ceiling: gypsum             # none | pvc | gypsum | wooden
 finish: standard            # basic | standard | premium
@@ -233,7 +242,7 @@ Copy a rule file, edit it, and set `municipality:` in the brief.
 
 ## Limits and roadmap
 
-- The house frame is always a regular rectangle, even on irregular plots (NBC 105 favours regular plans). L-shaped or stepped footprints are on the roadmap.
+- L / stepped houses are built from whole grid bays; there are no angled walls, and the elevations show each face's outline without depth.
 - Rooms are whole bays, half bays or merged bays of the grid. There are no L-shaped rooms yet.
 - The dog-legged stair takes one bay; the checker warns when the bay is too short for comfortable risers.
 - Costs are per-sq-ft planning rates, not a BOQ.
@@ -244,6 +253,7 @@ Copy a rule file, edit it, and set `municipality:` in the brief.
 
 ## Changelog
 
+- **v0.9**: **House shape follows the plot / the rooms** (`footprint: auto | rectangle`): L / T / stepped houses as a set of grid bays, polygon plots fill the land inside the setbacks, spare back corners left open when rooms are few, per-wall window rules for inner corners, re-entrant corner check, walls / columns / parapet / site plan drawn for any outline.
 - **v0.8**: **Double-height living room** with tall windows instead of a light well for bays with no outside wall (`daylight_strategy`, rule file `daylight_design`), borrowed light through internal glazed openings, extra windows on every free outside wall, tall windows (WT1) in the schedule and elevations, open-to-below bay with railing on the first floor.
 - **v0.7**: **Road types** per road (`dead_end` / `inner` / `main` / `highway`, KMC bylaw 2075 and the 2072 basic standards) with their own right-of-way and setback; untyped roads stay `main`. **Parking options** `none` / `inside` / `open_sky` (open-sky bay 2.5 x 5.0 m, room made beside the house when needed) and a **mini garden** next to the parking, drawn on the ground-floor plan; Kathmandu 20% parking share check (KMC 2080). New OutdoorAgent.
 - **v0.6**: **Premium design level** (`design_level: premium`, `rules/premium.yaml`): en-suite toilet for every bedroom, walk-in closet, utility / laundry room, ~10 ft ceilings, 1.0 m stair flights, 25% window area, 4'-0" main door and premium room-size targets. New example `examples/premium_family_house.yaml` (sample in `samples/Shrestha_Residence.dxf`). Also: the stair bay is sized for a full dog-legged stair; a light well that blocks the layout is moved before rooms are cut; the dashboard says what was changed and what you can change; empty road widths are caught; drawings are saved as DXF R2000 (AutoCAD 2000 and later); rectangular plots over 250 m2 now keep to the 60% ground coverage.

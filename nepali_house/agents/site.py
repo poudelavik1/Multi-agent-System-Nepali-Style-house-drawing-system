@@ -222,15 +222,9 @@ class SiteAgent(Agent):
     # helpers used by other agents -------------------------------------------------
     @staticmethod
     def edge_sides_of_cell(b, cell):
-        """Which plot sides (drawing) a grid cell touches on the building perimeter."""
-        g = b.grid
-        i, j = cell
-        out = []
-        if i == 0: out.append("left")
-        if i == g.nx - 1: out.append("right")
-        if j == 0: out.append("bottom")
-        if j == g.ny - 1: out.append("top")
-        return out
+        """Sides of a grid bay that are outside walls of the house (works for L / stepped footprints)."""
+        from ..footprint import cell_outside_sides
+        return cell_outside_sides(b, cell)
 
 
 def zone_of_point(b, x, y):

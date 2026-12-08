@@ -40,6 +40,7 @@ garden: false                  # true = mini garden next to the parking
 vastu_mode: prefer             # strict | prefer | ignore
 daylight: high                 # high | normal
 daylight_strategy: double_height  # double_height (tall-window living room) | light_well, for bays with no outside wall
+footprint: auto                # auto (L / stepped house when it helps) | rectangle
 kitchen_style: open            # open (modern modular) | closed
 ceiling: gypsum                # none | pvc | gypsum | wooden  (false ceiling)
 finish: standard               # basic | standard | premium

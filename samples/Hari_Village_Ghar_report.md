@@ -2,8 +2,15 @@
 
 - Plot: 12.00 x 17.00 m (6.42 aana), **S-facing**, use: **residential**, 2 floors + terrace/mumty
 - Setbacks: top 1.50 m (neighbour, N), right 1.50 m (neighbour, E), bottom 2.50 m (road, S), left 1.50 m (neighbour, W)
-- Windows allowed on: bottom, left, right, top; light wells: none
+- House shape: rectangle
+- Windows allowed on: bottom, left, right, top; inner bays lit by: none needed
 - Finish basic, false ceiling none, kitchen open, Vastu prefer
+- Design level: **standard**
+
+## Open land, parking and garden
+
+- Open land outside the house and the road right-of-way: 75.0 m2 (road widening strip 12.0 m2 kept free)
+- Parking: none
 
 ## Cost estimate (planning level, NPR)
 
@@ -72,7 +79,7 @@ Built-up: 2,775 sq ft; budget NPR 12,000,000
 [SiteAgent] Road on: bottom (S, 4.0 m). Plot is S-facing.
 [SiteAgent] Plot 12.00 x 17.00 m = 204.0 m2 = 6.42 aana.
 [SiteAgent] Building height ~5.5 m (2 floors + mumty) -> neighbour setback 1.5 m (residential).
-[SiteAgent] bottom road 4.0 m < 6.0 m right-of-way: 1.00 m of plot left for road widening + 1.5 m setback.
+[SiteAgent] bottom main road 4.0 m < 6.0 m right-of-way: 1.00 m of plot left for road widening + 1.5 m setback = 2.50 m.
 [SiteAgent] Windows allowed on: top (N, neighbour), right (E, neighbour), bottom (S, road), left (W, neighbour).
 [SiteAgent] Buildable area after setbacks: 9.00 x 13.00 m.
 [StructureAgent] Village style: 8'-0" front bay on the road side for verandah / balcony.
@@ -88,7 +95,7 @@ Built-up: 2,775 sq ft; budget NPR 12,000,000
 [SiteAgent] Road on: bottom (S, 4.0 m). Plot is S-facing.
 [SiteAgent] Plot 12.00 x 17.00 m = 204.0 m2 = 6.42 aana.
 [SiteAgent] Building height ~5.5 m (2 floors + mumty) -> neighbour setback 1.5 m (residential).
-[SiteAgent] bottom road 4.0 m < 6.0 m right-of-way: 1.00 m of plot left for road widening + 1.5 m setback.
+[SiteAgent] bottom main road 4.0 m < 6.0 m right-of-way: 1.00 m of plot left for road widening + 1.5 m setback = 2.50 m.
 [SiteAgent] Windows allowed on: top (N, neighbour), right (E, neighbour), bottom (S, road), left (W, neighbour).
 [SiteAgent] Buildable area after setbacks: 9.00 x 13.00 m.
 [StructureAgent] Village style: 8'-0" front bay on the road side for verandah / balcony.
@@ -103,7 +110,7 @@ Built-up: 2,775 sq ft; budget NPR 12,000,000
 [VastuAgent] Main door on S-facing road wall, toward E end (avoid SW).
 [VastuAgent] Vastu: 9/13 rooms in a preferred zone.
 [AccessAgent] 10 doors placed with clash-free swings; stair entered at its floor-level end on 5 floor(s) through an opening (no door onto the flights).
-[DaylightAgent] Placed 12 windows (20% of floor area target) and 2 toilet ventilators; north/east walls preferred, west avoided.
+[DaylightAgent] Placed 12 windows (20% of floor area target, plus extra windows on every other allowed outside wall) and 2 toilet ventilators; north/east walls preferred, west avoided.
 [CodeCheckAgent] Ground coverage 57% (max 70%) OK.
 [CodeCheckAgent] FAR 1.26 (max 1.75) OK. Built-up 257.8 m2.
 [CodeCheckAgent] Light plane: 5.5 m <= 18.0 m OK.

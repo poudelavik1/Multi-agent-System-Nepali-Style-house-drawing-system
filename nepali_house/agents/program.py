@@ -12,7 +12,8 @@ class ProgramAgent(Agent):
         b.rooms = []
         self._n = {}
         road_sides = {r.side for r in br.roads}
-        frontage = [c for c in g.cells() if set(SiteAgent.edge_sides_of_cell(b, c)) & road_sides
+        from ..footprint import cells as built_cells
+        frontage = [c for c in sorted(built_cells(b)) if set(SiteAgent.edge_sides_of_cell(b, c)) & road_sides
                     and c not in b.light_wells]
         top = b.n_floors - 1
         full_floors = range(br.floors)
@@ -101,7 +102,8 @@ class ProgramAgent(Agent):
         open balcony above the verandah, pooja + guest room upstairs)."""
         br = b.brief
         main = next(r for r in br.roads if r.main).side
-        strip = [c for c in b.grid.cells() if main in SiteAgent.edge_sides_of_cell(b, c)]
+        from ..footprint import cells as built_cells
+        strip = [c for c in sorted(built_cells(b)) if main in SiteAgent.edge_sides_of_cell(b, c)]
         self.say(b, f"Village house: {len(strip)} front bay(s) as verandah, balcony above; stair + toilet core "
                     "at the back; kitchen with a back door to the yard.")
         top = b.n_floors - 1
@@ -174,7 +176,8 @@ class ProgramAgent(Agent):
 
     def _fit(self, b):
         """Drop lowest-priority rooms until each floor fits its bays."""
-        cap = 2 * (len(b.grid.cells()) - len(b.light_wells))
+        from ..footprint import cells as built_cells
+        cap = 2 * (len(built_cells(b)) - len(b.light_wells))
         for f in range(b.n_floors):
             while True:
                 rooms = b.rooms_on(f)

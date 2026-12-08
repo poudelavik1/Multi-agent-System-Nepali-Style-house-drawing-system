@@ -34,8 +34,8 @@ class DaylightAgent(Agent):
         one (or when the house can't have one) a light well is used. well_choice picks the light-well bay;
         past the last candidate, no light well is made."""
         g = b.grid
-        dark = [c for c in g.cells()
-                if not (set(SiteAgent.edge_sides_of_cell(b, c)) & b.window_sides)]
+        from ..footprint import cells as built_cells, lit_sides
+        dark = [c for c in sorted(built_cells(b)) if not lit_sides(b, c)]
         b.interior_cells = dark
         b.well_candidates = []
         if not dark:
@@ -45,7 +45,7 @@ class DaylightAgent(Agent):
             if self._double_height(b, dark, dh_choice):
                 return
         if b.brief.daylight == "high":
-            cells = set(g.cells())
+            cells = set(built_cells(b))
 
             def keeps_floor_connected(w):
                 """True if the other bays still form one piece around the well (no floor cut in two)"""
@@ -98,15 +98,16 @@ class DaylightAgent(Agent):
         depth = dd.get("lit_depth_factor", 2.0) * head
         main = next(r for r in br.roads if r.main).side
         nbrs = lambda c: [(c[0] + di, c[1] + dj) for di, dj in ((1, 0), (-1, 0), (0, 1), (0, -1))]
-        x0, y0, x1, y1 = b.buildable
-        wall_line = {"left": lambda p: abs(p[0] - x0), "right": lambda p: abs(x1 - p[0]),
-                     "bottom": lambda p: abs(p[1] - y0), "top": lambda p: abs(y1 - p[1])}
+        from ..footprint import cells as built_cells, lit_sides
         cands = []
-        for c in g.cells():
+        for c in sorted(built_cells(b)):
             sides = set(SiteAgent.edge_sides_of_cell(b, c))
-            win = sides & b.window_sides
+            win = set(lit_sides(b, c))
             if c in dark or main not in sides or not win:
                 continue
+            cr = g.cell_rect(c)                                            # this bay's own outside walls
+            wall_line = {"left": lambda p: abs(p[0] - cr[0]), "right": lambda p: abs(cr[2] - p[0]),
+                         "bottom": lambda p: abs(p[1] - cr[1]), "top": lambda p: abs(cr[3] - p[1])}
             lit = []
             for n in nbrs(c):
                 if n not in dark:
@@ -138,7 +139,8 @@ class DaylightAgent(Agent):
         g = b.grid
         ok = set()
         borrowed = set(b.double_height.get("borrowed", [])) if floor in (0, 1) else set()
-        for c in g.cells():
+        from ..footprint import cells as built_cells
+        for c in sorted(built_cells(b)):
             if c in b.light_wells:
                 continue
             i, j = c
@@ -166,13 +168,10 @@ class DaylightAgent(Agent):
             rx0, ry0, rx1, ry1 = r.rect
             edges = []   # (side_name, p0, p1, onto)
             self.window_height = 1.22 if b.brief.style == "village" else 1.5
-            outside = []
-            if abs(rx0 - x0) < eps: outside.append(("left", (rx0, ry0), (rx0, ry1), "outside"))
-            if abs(rx1 - x1) < eps: outside.append(("right", (rx1, ry0), (rx1, ry1), "outside"))
-            if abs(ry0 - y0) < eps: outside.append(("bottom", (rx0, ry0), (rx1, ry0), "outside"))
-            if abs(ry1 - y1) < eps: outside.append(("top", (rx0, ry1), (rx1, ry1), "outside"))
-            # only walls where the bylaws allow windows (road side, or neighbour side with enough setback)
-            edges = [e for e in outside if e[0] in b.window_sides]
+            # outside-wall pieces of this room (any house shape); only where the bylaws allow windows
+            from ..footprint import outside_pieces, window_ok
+            edges = [(sd, q0, q1, "outside") for sd in ("left", "right", "bottom", "top")
+                     for q0, q1 in outside_pieces(b, r.rect, sd) if window_ok(b, q0, q1, sd)]
             is_dh_living = bool(dh) and r.floor == 0 and r.type == "living" and r.cell == dh["cell"]
             if is_dh_living:
                 # tall windows only on the double-height bay's stretch of wall (the living room may have grown
@@ -181,6 +180,11 @@ class DaylightAgent(Agent):
                 for side, p0, p1, onto in edges:
                     k = 0 if p0[1] == p1[1] else 1
                     lo, hi = sorted((p0[k], p1[k]))
+                    # the wall must lie on the double-height bay's own edge (not a side wall of a merged bay)
+                    across = (dh_rect[1], dh_rect[3]) if k == 0 else (dh_rect[0], dh_rect[2])
+                    if not any(abs(p0[1 - k] - v) < eps for v in across):
+                        split.append((side, p0, p1, onto))
+                        continue
                     dlo, dhi = (dh_rect[0], dh_rect[2]) if k == 0 else (dh_rect[1], dh_rect[3])
                     pt = lambda v: (v, p0[1]) if k == 0 else (p0[0], v)
                     for a_, c_, kind_ in ((lo, min(hi, dlo), "outside"), (max(lo, dlo), min(hi, dhi), "tall"),

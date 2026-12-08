@@ -87,6 +87,7 @@ def load_into_state(d):
     s["parking"] = d.get("parking") or ("inside" if d.get("wants_parking") else "none")
     s["garden"] = bool(d.get("garden", False))
     s["daylight_strategy"] = d.get("daylight_strategy") or "double_height"
+    s["footprint"] = d.get("footprint") or "auto"
     s["budget_lakh"] = float(d.get("budget_npr", 0) or 0) / 1e5
 
 
@@ -99,7 +100,7 @@ if "loaded" not in st.session_state:
 KEEP = ["name", "owner", "plot_kitta", "ward", "plot_area_local", "units", "north_deg", "plot_type", "plot_width",
         "plot_depth", "use_type", "style", "municipality", "floors", "bedrooms", "terrace_floor", "parking", "garden",
         "vastu_mode", "daylight", "kitchen_style", "ceiling", "finish", "budget_lakh", "design_level",
-        "daylight_strategy"]
+        "daylight_strategy", "footprint"]
 for _k in KEEP:
     if _k in st.session_state:
         st.session_state[_k] = st.session_state[_k]
@@ -177,7 +178,7 @@ def form_to_dict():
         d["edges"] = edges
     for k in ("use_type", "style", "municipality", "floors", "terrace_floor", "bedrooms", "parking", "garden",
               "vastu_mode", "daylight", "kitchen_style", "ceiling", "finish", "design_level",
-              "daylight_strategy"):
+              "daylight_strategy", "footprint"):
         d[k] = s[k]
     d["budget_npr"] = int(round(float(s["budget_lakh"]) * 1e5))
     return d
@@ -413,6 +414,11 @@ with tab_house:
     c4.checkbox("Mini garden next to the parking", key="garden",
                 help="A planting bed (at least 3 m2, 1 m wide, up to 20 m2) touching the parking or its "
                      "driveway, never on the driveway or the entrance path. Rules: site.garden in the rule file.")
+    st.radio("House shape", ["auto", "rectangle"], key="footprint", horizontal=True,
+             format_func={"auto": "Follow the plot / fit the rooms (L, stepped)", "rectangle": "Always a rectangle"}.get,
+             help="Auto: on an irregular plot the house can fill the land inside the setbacks in an L / stepped shape; "
+                  "when the rooms need fewer bays, spare back corners are left open as yard or garden. A rectangle "
+                  "is the most earthquake-regular shape (NBC 105); L shapes get a re-entrant corner check.")
     st.radio("Design level", ["standard", "premium"], key="design_level", horizontal=True,
              format_func={"standard": "Standard", "premium": "Premium"}.get,
              help="Premium: en-suite toilet for every bedroom, walk-in closet off the master bedroom, "

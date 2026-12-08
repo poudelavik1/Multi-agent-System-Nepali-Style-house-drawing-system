@@ -23,12 +23,14 @@ class LayoutAgent(Agent):
 
     def run(self, b, time_limit=20.0, seed=0):
         g, br, vastu = b.grid, b.brief, b.vastu
-        cells = [c for c in g.cells() if c not in b.light_wells]
+        from ..footprint import cells as built_cells, lit_sides, outside_pieces
+        cells = [c for c in sorted(built_cells(b)) if c not in b.light_wells]
         lit_on = {f: self.daylight.lit_cells(b, f) for f in range(b.n_floors)}   # borrowed light: floors 0-1
         dh_cell = b.double_height.get("cell")
         main_side = next(r.side for r in br.roads if r.main)
         road_sides = {r.side for r in br.roads}
         edge = {c: set(SiteAgent.edge_sides_of_cell(b, c)) for c in cells}
+        litw = {c: set(lit_sides(b, c)) for c in cells}           # outside walls where windows are allowed
         adj = {c: {d for d in cells if abs(c[0] - d[0]) + abs(c[1] - d[1]) == 1} for c in cells}
 
         def zone(c, s=None):
@@ -90,7 +92,7 @@ class LayoutAgent(Agent):
                     if r.type in ("master_bed", "bed", "guest_bed") and main_side in edge[c] and r.floor == 0:
                         obj.append(-5 * v)            # bedrooms not on the noisy road side of ground floor
                     if r.type in HABITABLE_NEEDS_LIGHT:
-                        obj.append(4 * len(edge[c] & b.window_sides) * v)   # more lit walls = brighter
+                        obj.append(4 * len(litw[c]) * v)   # more lit walls = brighter
             if not opts:
                 self.issue(b, "error", f"No valid bay for {r.id} (check Vastu strict / daylight / frontage).",
                            fix_hint=f"no_place:{r.id}")
@@ -167,10 +169,13 @@ class LayoutAgent(Agent):
         # same end on every floor). That end must open to lobby / living / passage - never to a room door.
         x0b, y0b, x1b, y1b = b.buildable
 
+        _uos = {}
+
         def unit_on_side(u, side, e=1e-6):
-            ux0, uy0, ux1, uy1 = urect[u]
-            return {"left": abs(ux0 - x0b) < e, "right": abs(ux1 - x1b) < e,
-                    "bottom": abs(uy0 - y0b) < e, "top": abs(uy1 - y1b) < e}[side]
+            """the half bay's side is an outside wall (any house shape)"""
+            if (u, side) not in _uos:
+                _uos[(u, side)] = bool(outside_pieces(b, urect[u], side))
+            return _uos[(u, side)]
         stair_end = m.NewBoolVar("stair_end")      # 1 -> half-bay slot 1 is the floor-level end
         self._stair_end_var = stair_end
         zfh = {}                                   # (floor, unit) -> stair floor-level half is here

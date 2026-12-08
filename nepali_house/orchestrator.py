@@ -96,6 +96,8 @@ def _check_lengths(d):
             probs.append(f"{label}: road type must be one of {', '.join(ROAD_TYPES)} (not '{t}').")
         if t == "highway" and (_number(r.get("row")) or 0) <= 0 and _number(r.get("setback")) is None:
             probs.append(f"{label} is a highway: enter its right-of-way (RoW) from the Department of Roads.")
+    if str(d.get("footprint") or "auto") not in ("auto", "rectangle"):
+        probs.append(f"footprint must be auto or rectangle (not '{d.get('footprint')}').")
     if str(d.get("daylight_strategy") or "double_height") not in ("double_height", "light_well"):
         probs.append(f"daylight_strategy must be double_height or light_well (not '{d.get('daylight_strategy')}').")
     if str(d.get("parking") or "none") not in ("none", "inside", "open_sky"):
@@ -158,6 +160,7 @@ class Orchestrator:
         self.well_choice = 0          # which ranked light-well position to use (raised when a layout fails)
         self.premium_cut = 0          # how many premium extras are left out (PREMIUM_EXTRAS order)
         self.dh_choice = 0            # which ranked double-height bay to use (past the last: light well)
+        self.trim_back = 0            # spare bays added back after a smaller house shape failed
         self.changes = []             # what the orchestrator changed to make the design work (for the user)
 
     def _new_building(self):
@@ -186,6 +189,11 @@ class Orchestrator:
         struct.run(b)
         day.pre(b, well_choice=self.well_choice, dh_choice=self.dh_choice)
         ProgramAgent().run(b)
+        b.trimmed = struct.trim_for_program(b, keep_back=self.trim_back)   # L / stepped shape if rooms are few
+        if b.trimmed:
+            b.light_wells, b.double_height, b.interior_cells = [], {}, []
+            day.pre(b, well_choice=self.well_choice, dh_choice=self.dh_choice)
+            ProgramAgent().run(b)
         for r in b.rooms:
             if r.id in forced_full:
                 r.size = "full"
@@ -292,6 +300,12 @@ class Orchestrator:
             br.floors -= 1
             say(f"Above 10 m the bylaws need bigger setbacks and the plot becomes too narrow -> "
                 f"{br.floors} floors (stays under 10 m, keeps the smaller setback).")
+            return True
+        if layout_failed and getattr(b, "trimmed", 0):
+            add = max(1, (b.trimmed + 1) // 2)              # half of the dropped bays at a time
+            self.trim_back += add
+            say(f"The smaller house shape is too tight for every room with access & daylight -> adding back "
+                f"{add} of the {b.trimmed} spare bay(s).")
             return True
         if layout_failed and b.double_height:
             # the double-height room can block the plan: try another front bay, then a light well

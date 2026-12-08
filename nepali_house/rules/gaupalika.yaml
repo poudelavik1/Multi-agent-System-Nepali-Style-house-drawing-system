@@ -92,3 +92,12 @@ daylight_design:
                                # inside that depth get daylight through internal glazed openings
     railing_height: 1.0        # m, around the opening on the upper floor
   extra_windows: true          # habitable rooms get a window on every outside wall where windows are allowed
+
+# House shape (footprint): which bays of the column grid are built
+footprint:
+  default: auto                # auto = L / T / stepped shapes when they help | rectangle = always the full grid
+  min_bays: 4                  # never build fewer bays than this
+  spare_half_bays: 4           # free half-bays kept on the fullest floor (passages) when spare bays are dropped
+  reentrant_limit: 0.15        # NBC 105 / IS 1893: a wing projecting more than 15% of the plan size past an
+                               # inside corner makes the plan irregular -> separation joint or full analysis
+  courtyard_min: 3.0           # m: a window may face the house's own other wing only this far away
