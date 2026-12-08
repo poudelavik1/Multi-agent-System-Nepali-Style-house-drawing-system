@@ -3,3 +3,4 @@ __pycache__/
 out/
 .venv/
 *.bak
+push_to_github.bat
