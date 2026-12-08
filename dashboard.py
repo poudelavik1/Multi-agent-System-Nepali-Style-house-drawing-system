@@ -45,6 +45,7 @@ def load_into_state(d):
     for k in ("name", "owner", "plot_kitta", "ward", "plot_area_local"):
         s[k] = str(d.get(k, "") or "")
     s["units"] = d.get("units", "m")
+    s["units_prev"] = s["units"]          # what the numbers in the form are in (see convert_units)
     s["north_deg"] = int(round(float(d.get("north_deg", 0)))) % 360
     pts = d.get("points") or d.get("plot_polygon")
     if pts:
@@ -102,6 +103,39 @@ for _k in KEEP:
         st.session_state[_k] = st.session_state[_k]
 st.session_state.setdefault("plot_width", float(DEFAULT.get("plot_width", 10.0)))
 st.session_state.setdefault("plot_depth", float(DEFAULT.get("plot_depth", 16.0)))
+
+
+# every length in the form: number fields and table columns (all in the chosen units)
+LENGTH_FIELDS = ["plot_width", "plot_depth"]
+LENGTH_COLUMNS = {"sides_df": ["road width", "row"], "points_df": ["x", "y"], "edges_df": ["width", "row", "setback"]}
+EDITOR_KEYS = ["sides_editor", "points_editor", "edges_editor"]
+
+
+def convert_units():
+    """Units switch changed: convert every length already typed (m <-> ft) so the land stays the same size."""
+    s = st.session_state
+    new = s["units"]
+    old = s.get("units_prev") or ("ft" if new == "m" else "m")
+    s["units_prev"] = new
+    if old == new:
+        return
+    f = FT if old == "ft" else 1 / FT
+    nd = 6                             # keep precision so m -> ft -> m comes back exact; boxes show 2 decimals
+    for k in LENGTH_FIELDS:
+        if k in s and s[k] is not None:
+            s[k] = round(float(s[k]) * f, nd)
+    for key, cols in LENGTH_COLUMNS.items():
+        df = s.get(key)
+        if df is None:
+            continue
+        df = df.copy()
+        for c in cols:
+            if c in df.columns:
+                df[c] = (pd.to_numeric(df[c], errors="coerce") * f).round(nd)
+        s[key] = df
+    for k in EDITOR_KEYS:              # drop the tables' pending edits: they are in the old units
+        s.pop(k, None)
+    st.toast(f"Lengths converted from {old} to {new}.")
 
 
 def form_to_dict():
@@ -262,8 +296,9 @@ with tab_land:
     c3.text_input("Kitta no.", key="plot_kitta")
     c4.text_input("Ward", key="ward")
     c1, c2, c3 = st.columns([1, 1, 2])
-    c1.radio("Units", ["m", "ft"], key="units", horizontal=True,
-             help="All lengths you type (sizes, points, road widths) are in these units.")
+    c1.radio("Units", ["m", "ft"], key="units", horizontal=True, on_change=convert_units,
+             help="All lengths you type (sizes, points, road widths) are in these units. Switching converts "
+                  "the lengths already typed.")
     c2.text_input("Area on lalpurja (optional)", key="plot_area_local", placeholder="0-5-0-0 ropani",
                   help="ropani-aana-paisa-daam, or bigha-kattha-dhur ('0-1-5 bigha'). Used only as a check.")
     c3.slider("Direction of north (degrees, clockwise from up)", 0, 359, key="north_deg")
