@@ -3,6 +3,7 @@
 Site -> Structure(grid) -> Daylight(pre) -> Program -> Layout(+Vastu) -> Vastu(door) -> Daylight(windows)
      -> Access(doors) -> CodeCheck -> Structure(check) -> Cost -> [feedback] -> Drafting + Elevation
 """
+import copy
 from pathlib import Path
 
 import yaml
@@ -80,7 +81,10 @@ class Orchestrator:
         self.asked_finish, self.asked_ceiling = brief.finish, brief.ceiling
 
     def _new_building(self):
-        b = Building(self.brief)
+        # Agents rewrite the brief they get (polygon plots rotate north_deg and replace roads / plot size with
+        # local-frame values; CostAgent lowers finish / ceiling). Each round works on its own copy, so those
+        # changes are never applied twice. Only _react changes self.brief between rounds.
+        b = Building(copy.deepcopy(self.brief))
         b.rules = yaml.safe_load(open(RULES / f"{self.brief.municipality}.yaml", encoding="utf-8"))
         b.vastu = yaml.safe_load(open(RULES / "vastu.yaml", encoding="utf-8"))
         b.costs = yaml.safe_load(open(RULES / "costs.yaml", encoding="utf-8"))
