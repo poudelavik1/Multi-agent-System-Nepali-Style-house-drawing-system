@@ -377,7 +377,8 @@ with tab_run:
                 res = {"ok": ok, "log": [l for h in orch.history for l in h] + b.log[-1:], "issues":
                        [(i.severity, i.agent, i.message) for i in b.issues], "cost": b.cost,
                        "options": getattr(b, "cost_options", []), "budget": b.brief.budget_npr,
-                       "chosen": (b.brief.finish, b.brief.ceiling), "name": b.brief.name}
+                       "chosen": (b.brief.finish, b.brief.ceiling), "name": b.brief.name,
+                       "changes": list(orch.changes), "advice": orch.advice(b)}
                 (OUT / f"{brief.name.replace(' ', '_')}.yaml").write_text(
                     yaml.safe_dump(d, sort_keys=False, allow_unicode=True), encoding="utf-8")
                 res["report"] = str(write_report(b, orch, OUT))
@@ -404,11 +405,15 @@ with tab_run:
         errs = [i for i in res["issues"] if i[0] == "error"]
         if res["ok"] and not errs:
             st.success(f"{res['name']}: design accepted.")
-        elif res["ok"]:
-            st.warning("Drawn, but some rules are not met - see Issues below.")
         else:
-            st.error("No valid layout could be found. See Issues: try fewer bedrooms, another floor, "
-                     "Vastu 'prefer' or a bigger plot.")
+            st.warning(("Drawn, but some rules are not met." if res["ok"] else "No valid layout fits yet.")
+                       + " Change one of these in tab 1 or 2 and press **Design my house** again:")
+            for tip in res.get("advice", []):
+                st.markdown(f"- {tip}")
+        if res.get("changes"):
+            with st.expander(f"Changes made to fit your plot ({len(res['changes'])})", expanded=res["ok"]):
+                for m in res["changes"]:
+                    st.markdown(f"- {m}")
         if res.get("plans_png"):
             st.image(res["plans_png"], caption="Site plan and floor plans", width="stretch")
             st.image(res["elev_png"], caption="Elevations", width="stretch")

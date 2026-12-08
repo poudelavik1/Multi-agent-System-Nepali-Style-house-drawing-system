@@ -24,10 +24,16 @@ def main(argv=None):
     for line in b.log:
         print(line)
     rep = write_report(b, orch, a.out)
+    if orch.changes:
+        print("\nChanges made to fit your plot:\n" + "\n".join(f"  - {m}" for m in orch.changes))
     if not b.rooms or b.buildable is None or any(r.rect is None for r in b.rooms):
-        print(f"\nNo valid layout - nothing drawn. See {rep}")
+        print(f"\nNo valid layout yet - nothing drawn. What you can change:\n"
+              + "\n".join(f"  - {m}" for m in orch.advice(b)) + f"\nFull details: {rep}")
         return 1
     dxf = orch.draw(b, a.out)
+    if b.errors():
+        print("\nDrawn, but some rules are not met. What you can change:\n"
+              + "\n".join(f"  - {m}" for m in orch.advice(b)))
     print(f"\nDXF: {dxf}\nReport: {rep}")
     if a.png:
         for p in render_png(dxf, a.out):

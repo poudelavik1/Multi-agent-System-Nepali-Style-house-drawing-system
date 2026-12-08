@@ -39,6 +39,12 @@ def write_report(b, orch, out_dir):
             w, d = r.rect[2] - r.rect[0], r.rect[3] - r.rect[1]
             L.append(f"| {b.floor_name(r.floor)} | {r.id} | {ft_in(w)} x {ft_in(d)} | {r.zone} | "
                      f"{'' if r.vastu_score is None else r.vastu_score} |")
+    changes = getattr(orch, "changes", [])
+    if changes:
+        L += ["", "## Changes made to fit your plot", ""] + [f"- {m}" for m in changes]
+    advice = orch.advice(b) if hasattr(orch, "advice") else []
+    if advice:
+        L += ["", "## No valid design yet - what you can change", ""] + [f"- {m}" for m in advice]
     L += ["", "## Issues", ""]
     L += [f"- **{i.severity}** ({i.agent}): {i.message}" for i in b.issues] or ["- none"]
     L += ["", "## Agent log (all rounds)", "", "```"]

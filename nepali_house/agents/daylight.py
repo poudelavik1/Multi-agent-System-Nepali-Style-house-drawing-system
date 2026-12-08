@@ -21,22 +21,45 @@ class DaylightAgent(Agent):
     vent_size = (0.6, 0.6)
     end_clear = 0.45      # m of solid wall kept at each end: 300 mm column + 150 mm
 
-    def pre(self, b):
+    def pre(self, b, well_choice=0):
         """Find 'dark' bays: no outside wall where a window is allowed (interior bays, or bays whose only
-        outside wall is a blank boundary wall shared with a neighbour)."""
+        outside wall is a blank boundary wall shared with a neighbour).
+        well_choice picks among the ranked light-well positions (b.well_candidates); the orchestrator
+        raises it when a layout fails. Past the last candidate, no light well is made."""
         g = b.grid
         dark = [c for c in g.cells()
                 if not (set(SiteAgent.edge_sides_of_cell(b, c)) & b.window_sides)]
         b.interior_cells = dark
+        b.well_candidates = []
         if not dark:
             self.say(b, "Every bay has an outside wall where windows are allowed.")
             return
         if b.brief.daylight == "high":
-            def score(c):   # a light well that lights the most dark bays, preferably central
+            cells = set(g.cells())
+
+            def keeps_floor_connected(w):
+                """True if the other bays still form one piece around the well (no floor cut in two)"""
+                rest = cells - {w}
+                start = next(iter(rest))
+                seen, todo = {start}, [start]
+                while todo:
+                    i, j = todo.pop()
+                    for n in ((i + 1, j), (i - 1, j), (i, j + 1), (i, j - 1)):
+                        if n in rest and n not in seen:
+                            seen.add(n)
+                            todo.append(n)
+                return len(seen) == len(rest)
+
+            def score(c):   # floor stays in one piece, lights the most dark bays, then central
                 i, j = c
                 nbrs = sum((i + di, j + dj) in dark for di, dj in ((1, 0), (-1, 0), (0, 1), (0, -1)))
-                return (nbrs, -abs(i - (g.nx - 1) / 2) - abs(j - (g.ny - 1) / 2))
-            well = max(dark, key=score)
+                return (keeps_floor_connected(c), nbrs, -abs(i - (g.nx - 1) / 2) - abs(j - (g.ny - 1) / 2))
+            b.well_candidates = sorted(dark, key=score, reverse=True)
+            if well_choice >= len(b.well_candidates):
+                self.say(b, f"{len(dark)} bay(s) can't have windows. No light well this time (every position "
+                            "was tried): only stair / toilet / store go in those bays.")
+                return
+            well = b.well_candidates[well_choice]
             b.light_wells = [well]
             self.say(b, f"{len(dark)} bay(s) can't have windows (interior or blank neighbour wall). "
                         f"Reserving bay {well} as a light well (skylight / courtyard) through all floors.")

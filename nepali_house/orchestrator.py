@@ -79,6 +79,8 @@ class Orchestrator:
         self.max_rounds = max_rounds
         self.history = []
         self.asked_finish, self.asked_ceiling = brief.finish, brief.ceiling
+        self.well_choice = 0          # which ranked light-well position to use (raised when a layout fails)
+        self.changes = []             # what the orchestrator changed to make the design work (for the user)
 
     def _new_building(self):
         # Agents rewrite the brief they get (polygon plots rotate north_deg and replace roads / plot size with
@@ -97,7 +99,7 @@ class Orchestrator:
         if b.errors():
             return b
         struct.run(b)
-        day.pre(b)
+        day.pre(b, well_choice=self.well_choice)
         ProgramAgent().run(b)
         for r in b.rooms:
             if r.id in forced_full:
@@ -141,11 +143,54 @@ class Orchestrator:
                 return b
         return b
 
+    def advice(self, b):
+        """Plain-language changes the owner can make when no valid design was found."""
+        if not b.errors():
+            return []
+        br, out = b.brief, []
+        hints = [e.fix_hint for e in b.errors()]
+        undersized = sorted({e.message.split(":")[0].split("_")[0] for e in b.errors()
+                             if "below NBC 206 minimum" in e.message})
+        # crowded = the rooms don't fit / connect; undersized = the grid bays themselves are too small
+        crowded = any(h == "infeasible" or h.startswith(("no_place:", "access:", "needs_light:", "upsize:"))
+                      or h == "too_small" for h in hints)
+        attached = [s for s, k in b.side_kind.items() if k == "attached"]
+        if undersized:
+            out.append(f"The column bays on this plot are too small for the {', '.join(undersized)} "
+                       f"(NBC 206 minimum size): the house needs more width after setbacks. Check that the "
+                       "plot size and road width you entered are right.")
+        if (crowded or undersized) and attached:
+            sides = ", ".join(attached[:-1]) + (" and " if len(attached) > 1 else "") + attached[-1]
+            out.append(f"The {sides} side{'s are' if len(attached) > 1 else ' is'} set as 'built close' (blank "
+                       "wall, no windows). If the neighbour's house is not right on the boundary, set it as a "
+                       "normal neighbour: it keeps a 1.5 m gap but that wall can have windows, so more of "
+                       "the plan can be used.")
+        if crowded and b.light_wells:
+            out.append("Set Daylight to 'normal': no light well is needed, so one more bay can be used.")
+        if crowded and br.vastu_mode == "strict":
+            out.append("Set Vastu to 'prefer' so rooms can go outside their ideal zone when needed.")
+        if crowded and br.kitchen_style == "open":
+            out.append("Set the kitchen to 'closed': it then doesn't have to sit right next to the dining room.")
+        if crowded and br.bedrooms > 1:
+            out.append(f"Ask for fewer bedrooms (now {br.bedrooms}), or add a floor to fit them.")
+        if "over_budget" in hints:
+            out.append("Raise the budget, choose basic finish with no false ceiling, or build fewer floors now.")
+        if "reduce_floors" in hints:
+            out.append("Build fewer floors: the plot / road allows less height or floor area than asked.")
+        if b.buildable is None or any("too small after setbacks" in e.message for e in b.errors()):
+            out.append("The plot is too small after setbacks: check the plot size and road width you entered.")
+        return out or ["Check the plot size, roads and neighbour sides you entered, then try again."]
+
     def _react(self, b, errs, forced_full):
         """Turn agent feedback into a change of the brief / program. Returns True if something changed."""
         br = self.brief
-        say = lambda m: b.log.append(f"[Orchestrator] {m}")
+
+        def say(m):
+            b.log.append(f"[Orchestrator] {m}")
+            self.changes.append(m)
         hints = [e.fix_hint for e in errs]
+        layout_failed = any(h == "infeasible" or h.startswith(("no_place:", "access:", "needs_light:"))
+                            for h in hints)
         for h in hints:
             if h.startswith("upsize:"):
                 rid = h.split(":", 1)[1]
@@ -158,7 +203,17 @@ class Orchestrator:
             say(f"Above 10 m the bylaws need bigger setbacks and the plot becomes too narrow -> "
                 f"{br.floors} floors (stays under 10 m, keeps the smaller setback).")
             return True
-        if any(h in ("infeasible",) or h.startswith(("no_place:", "access:", "needs_light:")) for h in hints):
+        if layout_failed and b.light_wells:
+            # the light well can block the plan (e.g. cut a narrow floor in two): move it before cutting rooms
+            self.well_choice += 1
+            if self.well_choice < len(b.well_candidates):
+                say(f"The light well in bay {b.light_wells[0]} blocks the layout -> trying it in bay "
+                    f"{b.well_candidates[self.well_choice]} instead.")
+            else:
+                say("No light-well position works -> leaving it out; the dark bays take the stair, "
+                    "toilets and store, and every room still gets an outside window.")
+            return True
+        if layout_failed:
             if br.vastu_mode == "strict":
                 br.vastu_mode = "prefer"
                 say("Hard rules clash with strict Vastu -> relaxing Vastu to 'prefer'.")
