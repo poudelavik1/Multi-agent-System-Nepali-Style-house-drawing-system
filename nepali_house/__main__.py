@@ -3,7 +3,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from .orchestrator import Orchestrator, load_brief
+from .orchestrator import BriefError, Orchestrator, load_brief
 from .report import write_report, render_png
 
 
@@ -18,7 +18,11 @@ def main(argv=None):
         from .agents.brief_llm import BriefAgent
         brief = BriefAgent().run(Path(a.brief).read_text(encoding="utf-8"))
     else:
-        brief = load_brief(a.brief)
+        try:
+            brief = load_brief(a.brief)
+        except BriefError as ex:
+            print(ex)
+            return 1
     orch = Orchestrator(brief)
     b = orch.run()
     for line in b.log:

@@ -15,7 +15,7 @@ import pandas as pd
 import streamlit as st
 import yaml
 
-from nepali_house.orchestrator import Orchestrator, brief_from_dict
+from nepali_house.orchestrator import BriefError, Orchestrator, brief_from_dict
 from nepali_house.report import write_report
 from nepali_house.units import parse_local_area, m2_to_aana
 
@@ -111,8 +111,9 @@ def form_to_dict():
         d["plot_width"] = float(s["plot_width"])
         d["plot_depth"] = float(s["plot_depth"])
         sd = s["sides_df"]
-        d["roads"] = [{"side": r.side, "width": float(r["road width"] or 0)} for _, r in sd.iterrows()
-                      if r.kind == "road"]
+        # an empty cell is NaN: pass it on as missing, brief_from_dict asks the user to fill it in
+        d["roads"] = [{"side": r.side, "width": float(r["road width"]) if pd.notna(r["road width"])
+                       and r["road width"] != "" else None} for _, r in sd.iterrows() if r.kind == "road"]
         d["neighbours"] = [{"side": r.side, **({"attached": True} if r.attached else {}),
                             **({"note": r.note} if r.note else {})} for _, r in sd.iterrows() if r.kind != "road"]
     else:
@@ -396,6 +397,9 @@ with tab_run:
                 st.session_state["result"] = res
                 status.update(label="Finished" if ok else "Finished - no valid layout (see issues)",
                               state="complete" if ok else "error")
+            except BriefError as ex:          # an empty / impossible input: tell the user which one
+                status.update(label="Some inputs are missing", state="error")
+                st.error(str(ex))
             except Exception as ex:
                 status.update(label=f"Error: {ex}", state="error")
                 st.exception(ex)

@@ -40,7 +40,9 @@ class DraftingAgent(Agent):
         self.ht = b.rules["structure"]["wall_thickness"] / 2
         self.hi = b.rules["structure"].get("internal_wall_thickness", 2 * self.ht) / 2
         self._make_schedule(b)
-        doc = ezdxf.new("R2010", setup=True)
+        # R2000 (AC1015) opens in every AutoCAD from 2000 on, LibreCAD and BricsCAD.
+        # R2010 was rejected by AutoCAD 2007 ("Invalid or incomplete DXF input").
+        doc = ezdxf.new("R2000", setup=True)
         doc.header["$INSUNITS"] = 6   # metres
         doc.header["$LTSCALE"] = 1.0
         doc.header["$PSLTSCALE"] = 0

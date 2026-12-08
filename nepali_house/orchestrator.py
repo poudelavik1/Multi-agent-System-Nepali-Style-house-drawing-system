@@ -34,10 +34,51 @@ def load_brief(path):
     return brief_from_dict(yaml.safe_load(open(path, encoding="utf-8")))
 
 
+class BriefError(ValueError):
+    """A missing or impossible value in the house file / dashboard form, worded for the owner."""
+
+
+def _number(v):
+    """float, or None when empty / not a number / NaN / infinite"""
+    import math
+    try:
+        x = float(v)
+    except (TypeError, ValueError):
+        return None
+    return x if math.isfinite(x) else None
+
+
+def _check_lengths(d):
+    """Stop early on empty or impossible lengths. An empty road width used to become NaN and end up as
+    'nan' coordinates in the DXF, which AutoCAD rejects as 'Invalid or incomplete DXF input'."""
+    probs = []
+    pts = d.get("plot_polygon") or d.get("points")
+    if pts:
+        for i, p in enumerate(pts):
+            name = p.get("name", f"P{i + 1}") if isinstance(p, dict) else f"P{i + 1}"
+            xy = (p.get("x", p.get("E", p.get("e"))), p.get("y", p.get("N", p.get("n")))) if isinstance(p, dict) \
+                else tuple(p)
+            if any(_number(v) is None for v in xy):
+                probs.append(f"Land point {name}: enter both x and y.")
+        for i, e in enumerate(d.get("edges") or []):
+            if e.get("kind") == "road" and (_number(e.get("width")) or 0) <= 0:
+                probs.append(f"Edge {i + 1} is a road: enter its road width (more than 0).")
+    else:
+        for k, label in (("plot_width", "Plot width"), ("plot_depth", "Plot depth")):
+            if (_number(d.get(k)) or 0) <= 0:
+                probs.append(f"{label}: enter a length more than 0.")
+        for r in d.get("roads") or []:
+            if (_number(r.get("width")) or 0) <= 0:
+                probs.append(f"Road on the {r.get('side', '?')} side: enter its road width (more than 0).")
+    if probs:
+        raise BriefError("Please fix these inputs: " + " ".join(probs))
+
+
 def brief_from_dict(d):
     """Brief from a plain dict (house file or dashboard form). Lengths are in d['units'] (m or ft)."""
     import copy
     d = copy.deepcopy(d)
+    _check_lengths(d)
     # units: every length in the brief is in these units (m or ft); converted to metres here
     u = str(d.pop("units", "m")).lower()
     k = FT if u in ("ft", "feet", "foot") else 1.0
@@ -235,6 +276,18 @@ class Orchestrator:
             return True
         return False
 
+    @staticmethod
+    def _check_no_nan(doc):
+        """AutoCAD discards a whole DXF that has one 'nan' coordinate, so never save one."""
+        import math
+        for layout in [doc.modelspace(), *doc.blocks]:
+            for e in layout:
+                for k, v in e.dxf.all_existing_dxf_attribs().items():
+                    vals = v if hasattr(v, "__iter__") and not isinstance(v, str) else [v]
+                    if any(isinstance(x, float) and not math.isfinite(x) for x in vals):
+                        raise ValueError(f"Drawing error: {e.dxftype()} on layer {e.dxf.get('layer', '?')} has an "
+                                         f"invalid {k} ({v}). The DXF was not saved; please report this.")
+
     def draw(self, b, out_dir):
         out = Path(out_dir)
         out.mkdir(parents=True, exist_ok=True)
@@ -242,5 +295,6 @@ class Orchestrator:
         dr = DraftingAgent()
         doc = dr.run(b, str(path))
         ElevationAgent().run(b, doc.modelspace(), origin_y=-30.0)
+        self._check_no_nan(doc)
         doc.saveas(str(path))
         return path
