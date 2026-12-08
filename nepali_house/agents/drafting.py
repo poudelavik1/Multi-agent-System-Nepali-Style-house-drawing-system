@@ -11,7 +11,7 @@ NICE = {"living": "LIVING ROOM", "flat_living": "LIVING CUM DINING", "dining": "
         "master_bed": "MASTER BED", "bed": "BED ROOM", "guest_bed": "GUEST BED", "family": "FAMILY ROOM",
         "toilet": "TOILET", "puja": "PUJA", "store": "STORE", "shop": "SHOP", "parking": "PARKING",
         "stair": "STAIR", "godown": "SHOP GODOWN", "study": "STUDY / MULTIPURPOSE", "lobby": "LOBBY", "passage": "PASSAGE", "open_terrace": "OPEN TERRACE", "verandah": "VERANDAH", "balcony": "OPEN BALCONY",
-        "dress": "DRESS / W.I.C.", "utility": "UTILITY / LAUNDRY"}
+        "dress": "DRESS / W.I.C.", "utility": "UTILITY / LAUNDRY", "double_height": "DOUBLE HEIGHT"}
 LAYERS = {"PLOT": 7, "SETBACK": 3, "ROAD": 8, "GRID": 8, "COLUMN": 1, "WALL": 7, "DOOR": 4, "WINDOW": 5,
           "FURNITURE": 6, "CEILING": 30, "TEXT": 7, "DIM": 2, "STAIR": 7, "TITLE": 7, "GARDEN": 3,
           "PARKING": 4}
@@ -328,7 +328,7 @@ class DraftingAgent(Agent):
         tag = self.tag.get(id(w), "W")
         mx, my = (px + qx) / 2, (py + qy) / 2
         nv = {"bottom": (0, -1), "top": (0, 1), "left": (-1, 0), "right": (1, 0)}[w["side"]]
-        if w["dir"] in ("light well", "verandah", "balcony"):
+        if w["dir"] in ("light well", "verandah", "balcony", "double height"):
             nv = (-nv[0], -nv[1])          # tag inside the room
         self._tag(msp, tag, mx + nv[0] * 0.55 + dx, my + nv[1] * 0.55, "WINDOW")
 
@@ -366,6 +366,14 @@ class DraftingAgent(Agent):
             self._toilet(b, msp, r, dx, (cx0, cy0, cx1, cy1))
         elif r.type == "shop":
             pass
+        elif r.type == "double_height":
+            # open to below: diagonals + railing set in from the edges, no floor
+            for p_, q_ in (((cx0, cy0), (cx1, cy1)), ((cx0, cy1), (cx1, cy0))):
+                msp.add_line((p_[0] + dx, p_[1]), (q_[0] + dx, q_[1]), dxfattribs={"layer": "WINDOW",
+                                                                                   "linetype": "DASHED"})
+            rect(cx0 + 0.1, cy0 + 0.1, cx1 - 0.1, cy1 - 0.1, "WINDOW")
+            self.T(msp, "OPEN TO BELOW", mx, my - 0.55, 0.14)
+            self.T(msp, "RAILING 1.0 m HIGH", mx, my - 0.8, 0.11)
         elif r.type == "dress":
             # wardrobes (600 mm deep) along both long walls when the room is wide enough, else one
             deep = 0.6
@@ -392,6 +400,8 @@ class DraftingAgent(Agent):
         name = NICE.get(r.type, r.type.upper())
         if r.type == "kitchen" and b.brief.kitchen_style == "open":
             name = "MODULAR KITCHEN"
+        if r.type == "living" and r.floor == 0 and b.double_height and r.cell == b.double_height.get("cell"):
+            name = "LIVING (DOUBLE HEIGHT)"
         sz = f"{ft_in(x1 - x0)} x {ft_in(y1 - y0)}"
         ty = my - 0.35 if r.type in ("master_bed", "bed", "guest_bed") else my
         if r.type == "stair":
@@ -504,7 +514,14 @@ class DraftingAgent(Agent):
             rows.append((t, "Door" + (" (back)" if back else ""), len(groups[w]), f"{ft_in(w)} X 7'-0\"", "Wood"))
             n += 1
         wh = 1.22 if b.brief.style == "village" else 1.5
-        wins = [w for w in b.windows if w["kind"] == "window"]
+        talls = [w for w in b.windows if w.get("tall")]
+        if talls:
+            for w in talls:
+                self.tag[id(w)] = "WT1"
+            hmax = max(w["height"] for w in talls)
+            rows.append(("WT1", "Window (tall, double height)", len(talls),
+                         f"{ft_in(max(w['width'] for w in talls))} X {ft_in(hmax)}", "Wood-Glass, transom"))
+        wins = [w for w in b.windows if w["kind"] == "window" and not w.get("tall")]
         groups = {}
         for w in wins:
             groups.setdefault(round(w["width"] / 0.15) * 0.15, []).append(w)

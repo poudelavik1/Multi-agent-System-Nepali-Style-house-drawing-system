@@ -140,4 +140,8 @@ class StructureAgent(Agent):
             if i in (0, g.nx - 1) and j in (0, g.ny - 1) and g.nx * g.ny > 4:
                 self.issue(b, "info", "Stair core sits in a corner bay: if the stair walls are RCC, "
                                       "check torsional irregularity.")
+        if b.double_height:
+            self.issue(b, "info", f"Double-height room in bay {b.double_height['cell']}: first-floor slab left out "
+                                  "there - keep the beams on all four sides at first-floor level (they tie the "
+                                  "columns and edge the opening) and check the slab opening in the NBC 105 model.")
         self.say(b, "Frame check done (preliminary, not a substitute for analysis).")

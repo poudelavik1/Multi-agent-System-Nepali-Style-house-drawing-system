@@ -87,6 +87,8 @@ class ProgramAgent(Agent):
         # stair continues on every floor
         for f in range(1, b.n_floors):
             self.add(b, "stair", f, prio=1)
+        if b.double_height:      # first-floor part of the double-height living room: open to below
+            self.add(b, "double_height", 1, prio=1)
 
         self._premium(b)
         self._fit(b)

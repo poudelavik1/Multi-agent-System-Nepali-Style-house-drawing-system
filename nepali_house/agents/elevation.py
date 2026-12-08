@@ -93,7 +93,7 @@ class ElevationAgent(Agent):
 
         # windows / ventilators on this face
         for w in b.windows:
-            if w["side"] != side or w["dir"] == "light well":
+            if w["side"] != side or w["dir"] in ("light well", "double height"):
                 continue
             if w["dir"] in ("verandah", "balcony") and side != next(r for r in br.roads if r.main).side:
                 continue
@@ -101,7 +101,16 @@ class ElevationAgent(Agent):
             if br.terrace_floor and w["floor"] == b.n_floors - 1:
                 lvl = top_full
             us = sorted([self._u(b, side, w["p0"]), self._u(b, side, w["p1"])])
-            if w["kind"] == "ventilator":
+            if w.get("tall"):                     # double-height window: sill on floor 0, head under floor 1 slab
+                lo, hi = lvl + w["sill"], lvl + w["sill"] + w["height"]
+                box(us[0], us[1], lo, hi, "WINDOW")
+                tr = PLINTH + fh - R["slab_depth"] / 2                    # transom at the first-floor level
+                L((us[0], tr), (us[1], tr), "WINDOW")
+                for kk in (1, 2):
+                    uu = us[0] + (us[1] - us[0]) * kk / 3
+                    L((uu, lo + 0.05), (uu, hi - 0.05), "WINDOW")
+                box(us[0] - 0.1, us[1] + 0.1, hi, hi + 0.1, "WINDOW")       # lintel / chajja
+            elif w["kind"] == "ventilator":
                 box(us[0], us[1], lvl + VENT_SILL, lvl + VENT_SILL + VENT_H, "WINDOW")
             else:
                 box(us[0], us[1], lvl + SILL, lvl + SILL + WIN, "WINDOW")

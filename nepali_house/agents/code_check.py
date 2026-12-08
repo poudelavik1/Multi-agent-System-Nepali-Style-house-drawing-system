@@ -88,7 +88,7 @@ class CodeCheckAgent(Agent):
 
         # doors and windows on blank walls
         for w in b.windows:
-            if w["dir"] not in ("light well", "verandah", "balcony") and w["side"] not in b.window_sides:
+            if w["dir"] not in ("light well", "verandah", "balcony", "double height") and w["side"] not in b.window_sides:
                 self.issue(b, "error", f"Window in {w['room']} on {w['side']} wall within "
                                        f"{R['setbacks']['window_min']} m of neighbour - not allowed.")
         if br.floors > R["structure"]["analysis_required_above_storeys"]:
@@ -108,4 +108,7 @@ class CodeCheckAgent(Agent):
         for c in b.light_wells:
             x0, y0, x1, y1 = b.grid.cell_rect(c)
             area -= (x1 - x0) * (y1 - y0) * b.brief.floors
+        for r in b.rooms:                      # double-height room: no floor slab on the first floor
+            if r.type == "double_height" and r.rect:
+                area -= (r.rect[2] - r.rect[0]) * (r.rect[3] - r.rect[1])
         return area

@@ -24,7 +24,8 @@ class LayoutAgent(Agent):
     def run(self, b, time_limit=20.0, seed=0):
         g, br, vastu = b.grid, b.brief, b.vastu
         cells = [c for c in g.cells() if c not in b.light_wells]
-        lit = self.daylight.lit_cells(b)
+        lit_on = {f: self.daylight.lit_cells(b, f) for f in range(b.n_floors)}   # borrowed light: floors 0-1
+        dh_cell = b.double_height.get("cell")
         main_side = next(r.side for r in br.roads if r.main)
         road_sides = {r.side for r in br.roads}
         edge = {c: set(SiteAgent.edge_sides_of_cell(b, c)) for c in cells}
@@ -73,8 +74,12 @@ class LayoutAgent(Agent):
                         continue                      # kitchen at the back with a door to the yard
                     if not village and r.floor == 0 and r.type == entrance_type and main_side not in edge[c]:
                         continue
-                    if r.type in HABITABLE_NEEDS_LIGHT and c not in lit:
+                    if r.type in HABITABLE_NEEDS_LIGHT and c not in lit_on[r.floor]:
                         continue
+                    if r.type == "double_height" and c != dh_cell:
+                        continue                      # open to below: right above the double-height living
+                    if dh_cell and r.type == "living" and r.floor == 0 and c != dh_cell:
+                        continue                      # the living room is the double-height room
                     z = zone(c, s)
                     if br.vastu_mode == "strict" and vscore(r.type, z) <= block:
                         continue
@@ -137,8 +142,8 @@ class LayoutAgent(Agent):
         strip_units = {u for u in units if village and unit_on_side0(u, main_side)}
         for (rid, c, s_), v in list(place.items()):
             r = next(x for x in b.rooms if x.id == rid)
-            if r.type in ("shop", "stair") or (r.type == "living" and r.floor == 0):
-                continue          # shops open to the road; ground-floor living has the main door
+            if r.type in ("shop", "stair", "double_height") or (r.type == "living" and r.floor == 0):
+                continue          # shops open to the road; ground-floor living has the main door; void: no door
             mine = [(c, 0), (c, 1)] if s_ is None else [(c, s_)]
             around = {w for u in mine for w in unbr[u]} - set(mine)
             terms = []

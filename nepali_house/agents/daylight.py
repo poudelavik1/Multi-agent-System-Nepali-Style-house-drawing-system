@@ -21,11 +21,18 @@ class DaylightAgent(Agent):
     vent_size = (0.6, 0.6)
     end_clear = 0.45      # m of solid wall kept at each end: 300 mm column + 150 mm
 
-    def pre(self, b, well_choice=0):
+    @staticmethod
+    def strategy(b):
+        dd = b.rules.get("daylight_design", {})
+        return b.brief.daylight_strategy or dd.get("default_strategy", "light_well")
+
+    def pre(self, b, well_choice=0, dh_choice=0):
         """Find 'dark' bays: no outside wall where a window is allowed (interior bays, or bays whose only
         outside wall is a blank boundary wall shared with a neighbour).
-        well_choice picks among the ranked light-well positions (b.well_candidates); the orchestrator
-        raises it when a layout fails. Past the last candidate, no light well is made."""
+        Strategy double_height (default): the ground-floor living room becomes a double-height room with tall
+        windows, lighting the dark bays next to it. dh_choice picks among its ranked positions; past the last
+        one (or when the house can't have one) a light well is used. well_choice picks the light-well bay;
+        past the last candidate, no light well is made."""
         g = b.grid
         dark = [c for c in g.cells()
                 if not (set(SiteAgent.edge_sides_of_cell(b, c)) & b.window_sides)]
@@ -34,6 +41,9 @@ class DaylightAgent(Agent):
         if not dark:
             self.say(b, "Every bay has an outside wall where windows are allowed.")
             return
+        if b.brief.daylight == "high" and self.strategy(b) == "double_height":
+            if self._double_height(b, dark, dh_choice):
+                return
         if b.brief.daylight == "high":
             cells = set(g.cells())
 
@@ -66,16 +76,74 @@ class DaylightAgent(Agent):
         else:
             self.say(b, f"{len(dark)} dark bay(s): only stair/toilet/store go there.")
 
-    def lit_cells(self, b):
-        """Bays where a habitable room gets daylight: allowed outside wall or next to a light well."""
+    def _double_height(self, b, dark, choice):
+        """Pick the bay for a double-height living room: a front bay (the living room is on the main road side)
+        with an outside wall where windows are allowed, next to dark bays that its tall windows can light.
+        Returns False when the house can't have one (then a light well is used)."""
+        br, g = b.brief, b.grid
+        dd = b.rules.get("daylight_design", {}).get("double_height", {})
+        why = None
+        if br.floors < 2:
+            why = "a single-storey house"
+        elif br.use_type == "mixed":
+            why = "mixed use (the living room is above the shops)"
+        elif br.style == "village":
+            why = "the village style (the front bay is the verandah)"
+        if why:
+            self.say(b, f"Double-height room not used for {why} -> light well instead.")
+            return False
+        R = b.rules
+        fh, slab = R["floor_height"], R["slab_depth"]
+        head = fh + (fh - slab - dd.get("head_below_upper_slab", 0.45))      # tall window head above floor 0
+        depth = dd.get("lit_depth_factor", 2.0) * head
+        main = next(r for r in br.roads if r.main).side
+        nbrs = lambda c: [(c[0] + di, c[1] + dj) for di, dj in ((1, 0), (-1, 0), (0, 1), (0, -1))]
+        x0, y0, x1, y1 = b.buildable
+        wall_line = {"left": lambda p: abs(p[0] - x0), "right": lambda p: abs(x1 - p[0]),
+                     "bottom": lambda p: abs(p[1] - y0), "top": lambda p: abs(y1 - p[1])}
+        cands = []
+        for c in g.cells():
+            sides = set(SiteAgent.edge_sides_of_cell(b, c))
+            win = sides & b.window_sides
+            if c in dark or main not in sides or not win:
+                continue
+            lit = []
+            for n in nbrs(c):
+                if n not in dark:
+                    continue
+                r = g.cell_rect(n)
+                ctr = ((r[0] + r[2]) / 2, (r[1] + r[3]) / 2)
+                if min(wall_line[s](ctr) for s in win) <= depth:            # inside the tall window's lit depth
+                    lit.append(n)
+            if lit:
+                best_dir = max(DIR_PREF.get(b.side_facing[s], 1) for s in win)
+                cands.append(((len(lit), best_dir), c, lit))
+        cands.sort(key=lambda t: t[0], reverse=True)
+        if choice >= len(cands):
+            if cands or choice == 0:
+                self.say(b, "No front bay can light the dark bays as a double-height room -> light well instead.")
+            return False
+        _, cell, lit = cands[choice]
+        b.double_height = {"cell": cell, "borrowed": lit, "candidates": [t[1] for t in cands], "head": head}
+        left = [c for c in dark if c not in lit]
+        self.say(b, f"{len(dark)} bay(s) can't have windows. Living room in bay {cell} made DOUBLE HEIGHT (open to "
+                    f"the first floor) with tall windows up to {head:.2f} m: they light about {depth:.1f} m deep, "
+                    f"so bay(s) {lit} get daylight through internal glazed openings."
+                    + (f" Bay(s) {left} stay dark: stair / toilet / store only." if left else ""))
+        return True
+
+    def lit_cells(self, b, floor=None):
+        """Bays where a habitable room gets daylight: allowed outside wall, next to a light well, or (ground and
+        first floor) lit through the double-height room."""
         g = b.grid
         ok = set()
+        borrowed = set(b.double_height.get("borrowed", [])) if floor in (0, 1) else set()
         for c in g.cells():
             if c in b.light_wells:
                 continue
             i, j = c
-            if c not in b.interior_cells or any((i + di, j + dj) in b.light_wells
-                                                for di, dj in ((1, 0), (-1, 0), (0, 1), (0, -1))):
+            if c not in b.interior_cells or c in borrowed or any(
+                    (i + di, j + dj) in b.light_wells for di, dj in ((1, 0), (-1, 0), (0, 1), (0, -1))):
                 ok.add(c)
         return ok
 
@@ -86,6 +154,11 @@ class DaylightAgent(Agent):
             ratio = max(ratio, b.premium["daylight_ratio"])
         g = b.grid
         well_rects = [g.cell_rect(c) for c in b.light_wells]
+        dsn = b.rules.get("daylight_design", {})        # (not "dd": that name loops over doors below)
+        dh = b.double_height
+        dh_rect = g.cell_rect(dh["cell"]) if dh else None
+        dh_sill = dsn.get("double_height", {}).get("window_sill", 0.9)
+        dh_tall = (dh.get("head", 0) - dh_sill) if dh else 0
         eps = 1e-6
         for r in b.rooms:
             if r.rect is None or r.type not in LIT_TYPES | VENT_TYPES:
@@ -100,7 +173,24 @@ class DaylightAgent(Agent):
             if abs(ry1 - y1) < eps: outside.append(("top", (rx0, ry1), (rx1, ry1), "outside"))
             # only walls where the bylaws allow windows (road side, or neighbour side with enough setback)
             edges = [e for e in outside if e[0] in b.window_sides]
+            is_dh_living = bool(dh) and r.floor == 0 and r.type == "living" and r.cell == dh["cell"]
+            if is_dh_living:
+                # tall windows only on the double-height bay's stretch of wall (the living room may have grown
+                # into a neighbouring bay that has a floor above it); the rest gets ordinary windows
+                split = []
+                for side, p0, p1, onto in edges:
+                    k = 0 if p0[1] == p1[1] else 1
+                    lo, hi = sorted((p0[k], p1[k]))
+                    dlo, dhi = (dh_rect[0], dh_rect[2]) if k == 0 else (dh_rect[1], dh_rect[3])
+                    pt = lambda v: (v, p0[1]) if k == 0 else (p0[0], v)
+                    for a_, c_, kind_ in ((lo, min(hi, dlo), "outside"), (max(lo, dlo), min(hi, dhi), "tall"),
+                                          (max(lo, dhi), hi, "outside")):
+                        if c_ - a_ > 0.6:
+                            split.append((side, pt(a_), pt(c_), kind_))
+                edges = split
             opens = [(o.rect, o.type) for o in b.rooms_on(r.floor) if o.type in ("verandah", "balcony")]
+            if dh and r.floor in (0, 1) and not is_dh_living and r.type != "double_height":
+                opens.append((dh_rect, "double height"))      # borrowed light from the double-height room
             for (wx0, wy0, wx1, wy1), onto in [(w, "light well") for w in well_rects] + opens:
                 if abs(rx1 - wx0) < eps and ry0 < wy1 and ry1 > wy0:
                     edges.append(("right", (rx1, max(ry0, wy0)), (rx1, min(ry1, wy1)), onto))
@@ -118,8 +208,10 @@ class DaylightAgent(Agent):
                                    "no daylight.", fix_hint=f"needs_light:{r.id}")
                 continue
             # rank edges: compass preference, then length
-            edges.sort(key=lambda e: (DIR_PREF.get(b.side_facing[e[0]], 1) if e[3] == "outside" else
-                                      (2.5 if e[3] in ("verandah", "balcony") else 2),
+            edges.sort(key=lambda e: (5 if e[3] == "tall" else
+                                      DIR_PREF.get(b.side_facing[e[0]], 1) if e[3] == "outside" else
+                                      (2.5 if e[3] in ("verandah", "balcony") else
+                                       2.2 if e[3] == "double height" else 2),
                                       abs(e[2][0] - e[1][0]) + abs(e[2][1] - e[1][1])), reverse=True)
             area = (rx1 - rx0) * (ry1 - ry0)
             if r.type in VENT_TYPES:
@@ -128,9 +220,11 @@ class DaylightAgent(Agent):
             else:
                 need_len = ratio * area / self.window_height
                 kind = "window"
-            # put windows on the best edges until the target length is met (max 2 edges)
+            # put windows on the best edges until the target length is met (max 2 edges); with extra_windows
+            # every other allowed outside wall gets one too; the double-height living gets tall windows
+            extra = bool(dsn.get("extra_windows")) and kind == "window"
             got = 0.0
-            for side, p0, p1, onto in edges[:2]:
+            for side, p0, p1, onto in (edges if (extra or is_dh_living) else edges[:2]):
                 # free stretch of this wall: avoid the main entrance door
                 horiz = p0[1] == p1[1]
                 k = 0 if horiz else 1
@@ -156,7 +250,17 @@ class DaylightAgent(Agent):
                     continue
                 s0, s1 = max(stretches, key=lambda t: t[1] - t[0])
                 w_max = b.premium.get("max_window_width", 1.83 if b.brief.style == "village" else 2.4)  # 6' / 8'
-                w = min(need_len - got, s1 - s0, w_max)
+                tall = onto == "tall"
+                if tall:
+                    w = min(s1 - s0, max(w_max, 3.0))          # big tall window, full free stretch up to 10'
+                elif got >= need_len - 1e-3:
+                    if onto != "outside":
+                        continue
+                    w = min(s1 - s0, 1.2)                       # additional window on another outside wall
+                    if w < 0.9:
+                        continue
+                else:
+                    w = min(need_len - got, s1 - s0, w_max)
                 if w < 0.6:
                     continue
                 mid = (s0 + s1) / 2
@@ -165,15 +269,23 @@ class DaylightAgent(Agent):
                     a, c = (mid - w / 2, fixed), (mid + w / 2, fixed)
                 else:
                     a, c = (fixed, mid - w / 2), (fixed, mid + w / 2)
-                b.windows.append({"floor": r.floor, "room": r.id, "p0": a, "p1": c, "side": side,
-                                  "dir": b.side_facing[side] if onto == "outside" else onto,
-                                  "kind": kind, "width": w})
+                rec = {"floor": r.floor, "room": r.id, "p0": a, "p1": c, "side": side,
+                       "dir": b.side_facing[side] if onto in ("outside", "tall") else onto, "kind": kind,
+                       "width": w}
+                if tall:
+                    rec.update(tall=True, sill=dh_sill, height=dh_tall)
+                b.windows.append(rec)
                 got += w
-                if got >= need_len - 1e-3:
+                if got >= need_len - 1e-3 and not (extra or is_dh_living):
                     break
             if r.type in LIT_TYPES and got < need_len - 0.05:
                 self.issue(b, "warning", f"{r.id}: window {got:.2f} m wide is short of the "
                                          f"{need_len:.2f} m target for a well-lit room.")
         n = len([w for w in b.windows if w["kind"] == "window"])
-        self.say(b, f"Placed {n} windows ({int(ratio * 100)}% of floor area target) and "
-                    f"{len(b.windows) - n} toilet ventilators; north/east walls preferred, west avoided.")
+        nt = len([w for w in b.windows if w.get("tall")])
+        nb = len([w for w in b.windows if w["dir"] == "double height"])
+        self.say(b, f"Placed {n} windows ({int(ratio * 100)}% of floor area target"
+                    + (", plus extra windows on every other allowed outside wall" if dsn.get("extra_windows") else "")
+                    + f") and {len(b.windows) - n} toilet ventilators; north/east walls preferred, west avoided."
+                    + (f" {nt} tall window(s) {dh_tall:.2f} m high in the double-height living room; {nb} internal "
+                       "glazed opening(s) borrow its light." if dh else ""))

@@ -14,7 +14,10 @@ def write_report(b, orch, out_dir):
          f"{' + terrace/mumty' if br.terrace_floor else ''}",
          f"- Setbacks: " + ", ".join(f"{s} {v:.2f} m ({b.side_kind.get(s)}, {b.side_facing.get(s)})"
                                      for s, v in b.setbacks.items()),
-         f"- Windows allowed on: {', '.join(sorted(b.window_sides))}; light wells: {b.light_wells or 'none'}",
+         f"- Windows allowed on: {', '.join(sorted(b.window_sides))}; inner bays lit by: "
+         + (f"double-height living room in bay {b.double_height['cell']} (tall windows, lights bays "
+            f"{b.double_height['borrowed']})" if b.double_height else
+            f"light well {b.light_wells}" if b.light_wells else "none needed"),
          f"- Finish {br.finish}, false ceiling {br.ceiling}, kitchen {br.kitchen_style}, Vastu {br.vastu_mode}",
          f"- Design level: **{br.design_level}**" + (
              f" (floor height {b.rules['floor_height']:.2f} m, stair flights >= "

@@ -10,7 +10,8 @@
 from .base import Agent
 
 CIRCULATION = {"lobby", "passage", "living", "dining", "family", "flat_living", "open_terrace", "balcony"}
-NO_DOOR = {"passage", "open_terrace", "shop", "light_well", "stair", "lobby", "verandah", "balcony"}
+NO_DOOR = {"passage", "open_terrace", "shop", "light_well", "stair", "lobby", "verandah", "balcony",
+           "double_height"}
 OPEN_SPACES = {"verandah", "balcony"}
 OPEN_OK = {"living", "dining", "family", "flat_living", "study"}   # may use an open archway if no door fits
 COL_CLEAR = 0.30     # min solid wall between a column face... and a door frame (300 mm col -> 0.15 + 0.15)
@@ -292,7 +293,7 @@ class AccessAgent(Agent):
                     break
                 if added:
                     break
-        lost = [r.id for r in rooms if r.id not in seen and r.type not in ("open_terrace",)]
+        lost = [r.id for r in rooms if r.id not in seen and r.type not in ("open_terrace", "double_height")]
         for rid in lost:
             self.issue(b, "error", f"{rid} ({b.floor_name(f)}) cannot be reached from the "
                                    f"{'entrance' if f == 0 else 'stair'}.", fix_hint=f"access:{rid}")

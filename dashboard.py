@@ -86,6 +86,7 @@ def load_into_state(d):
     s["terrace_floor"] = bool(d.get("terrace_floor", True))
     s["parking"] = d.get("parking") or ("inside" if d.get("wants_parking") else "none")
     s["garden"] = bool(d.get("garden", False))
+    s["daylight_strategy"] = d.get("daylight_strategy") or "double_height"
     s["budget_lakh"] = float(d.get("budget_npr", 0) or 0) / 1e5
 
 
@@ -97,7 +98,8 @@ if "loaded" not in st.session_state:
 # plot table is shown). Re-assigning keeps every field's value alive when switching back and forth.
 KEEP = ["name", "owner", "plot_kitta", "ward", "plot_area_local", "units", "north_deg", "plot_type", "plot_width",
         "plot_depth", "use_type", "style", "municipality", "floors", "bedrooms", "terrace_floor", "parking", "garden",
-        "vastu_mode", "daylight", "kitchen_style", "ceiling", "finish", "budget_lakh", "design_level"]
+        "vastu_mode", "daylight", "kitchen_style", "ceiling", "finish", "budget_lakh", "design_level",
+        "daylight_strategy"]
 for _k in KEEP:
     if _k in st.session_state:
         st.session_state[_k] = st.session_state[_k]
@@ -174,7 +176,8 @@ def form_to_dict():
             edges.append(e)
         d["edges"] = edges
     for k in ("use_type", "style", "municipality", "floors", "terrace_floor", "bedrooms", "parking", "garden",
-              "vastu_mode", "daylight", "kitchen_style", "ceiling", "finish", "design_level"):
+              "vastu_mode", "daylight", "kitchen_style", "ceiling", "finish", "design_level",
+              "daylight_strategy"):
         d[k] = s[k]
     d["budget_npr"] = int(round(float(s["budget_lakh"]) * 1e5))
     return d
@@ -419,6 +422,12 @@ with tab_house:
     c1.selectbox("Vastu", ["strict", "prefer", "ignore"], key="vastu_mode",
                  help="Bylaws, daylight and structure always come first.")
     c2.selectbox("Daylight", ["high", "normal"], key="daylight")
+    c2.selectbox("Light for inner bays", ["double_height", "light_well"], key="daylight_strategy",
+                 format_func={"double_height": "Double-height living room, tall windows",
+                              "light_well": "Light well (open to sky)"}.get,
+                 help="For bays with no outside wall: a double-height living room with tall windows lights the "
+                      "bays next to it through glazed openings (2+ floors, family house), or a light well. Every "
+                      "room also gets windows on all its free outside walls.")
     c3.selectbox("Kitchen", ["open", "closed"], key="kitchen_style",
                  format_func={"open": "Modern open (modular)", "closed": "Closed"}.get)
     c1, c2, c3 = st.columns(3)

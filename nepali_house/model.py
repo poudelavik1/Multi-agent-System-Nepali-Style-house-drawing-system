@@ -54,6 +54,7 @@ class Brief:
         return self.parking or ("inside" if self.wants_parking else "none")
     # comfort, style and budget
     daylight: str = "high"               # high = habitable rooms must have an outside wall or light well
+    daylight_strategy: str = ""          # double_height | light_well, for bays with no outside wall ("" = rule file)
     kitchen_style: str = "open"          # open (modern, open to dining, island if room allows) | closed
     ceiling: str = "gypsum"              # none | pvc | gypsum | wooden  (false ceiling)
     finish: str = "standard"             # basic | standard | premium
@@ -137,6 +138,7 @@ class Building:
     grid: Optional[Grid] = None
     # DaylightAgent
     light_wells: list = field(default_factory=list)   # grid cells kept open to sky on all floors
+    double_height: dict = field(default_factory=dict) # {"cell", "borrowed": [cells lit through it], "candidates"}
     windows: list = field(default_factory=list)       # dicts: floor, room, p0, p1, outward(side), kind
     cost: dict = field(default_factory=dict)          # CostAgent breakdown
     # polygon plots (local frame: house axis-aligned)

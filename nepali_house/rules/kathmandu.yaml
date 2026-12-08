@@ -82,3 +82,15 @@ site:
     min_width: 1.0             # m, narrowest bed that can hold plants
     near_parking: 1.0          # m: the garden must touch / lie within this distance of the parking or its driveway
     max_area: 20.0             # m2: "mini" - the rest of the open land stays free (play, drying, future use)
+
+# Daylight for bays with no outside wall (DaylightAgent). Strategy per brief: daylight_strategy
+daylight_design:
+  default_strategy: double_height   # double_height | light_well
+  double_height:               # living room open through two floors, tall windows on its outside walls
+    window_sill: 0.9           # m above the ground floor
+    head_below_upper_slab: 0.45  # m: the tall window's head is this far below the first-floor slab soffit
+    lit_depth_factor: 2.0      # a window lights a zone about 2 x its head height deep (ASHRAE 90.1 primary +
+                               # secondary sidelighted area); bays next to the double-height room that lie
+                               # inside that depth get daylight through internal glazed openings
+    railing_height: 1.0        # m, around the opening on the upper floor
+  extra_windows: true          # habitable rooms get a window on every outside wall where windows are allowed
