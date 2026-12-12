@@ -48,16 +48,27 @@ def _ft(x):
 #   grade         MATERIAL ... GRADE "..."                       (18.1 and later)
 #   area_diaph    AREAASSIGN ... DIAPH "D1"                      (19.1 and later)
 #   add_restraint AREAASSIGN ... ADDRESTRAINT "No"               (20.3 and later)
+#   frame_mesh    LINEASSIGN ... MINNUMSTA / MAXSTASPC AUTOMESH  (18.1 and later)
+#   combo_design  COMBO ... DESIGN "Concrete" COMBOTYPE "Strength" (19.1 and later)
+#   pref          CONCRETEPREFERENCE line: "old" (16.2 layout) or "new" (18.1 and later); IS 456:2000 as in 21.0
+# All modern versions export a "Modal - Eigen" case and ACTIVEDOF; ETABS 9 uses DYNAMICS ... "EIGEN".
 # The diaphragm is also assigned on every joint (POINTASSIGN ... DIAPH), which all versions read.
 ETABS_VERSIONS = {
     "9.7": {"version": "9.7.4", "legacy": True, "checked": "9.7.3"},
-    "16": {"version": "16.2.1", "grade": False, "area_diaph": False, "add_restraint": False, "checked": "16.2.0, 16.2.1"},
-    "17": {"version": "17.0.1", "grade": False, "area_diaph": False, "add_restraint": False, "checked": ""},
-    "18": {"version": "18.1.1", "grade": True, "area_diaph": False, "add_restraint": False, "checked": "18.1.1"},
-    "19": {"version": "19.1.0", "grade": True, "area_diaph": True, "add_restraint": False, "checked": "19.1.0"},
-    "20": {"version": "20.3.0", "grade": True, "area_diaph": True, "add_restraint": True, "checked": "20.1.0, 20.3.0"},
-    "21": {"version": "21.0.0", "grade": True, "area_diaph": True, "add_restraint": True, "checked": "21.0.0"},
-    "22": {"version": "22.6.0", "grade": True, "area_diaph": True, "add_restraint": True, "checked": "22.6.0"},
+    "16": {"version": "16.2.1", "grade": False, "area_diaph": False, "add_restraint": False, "frame_mesh": False,
+           "combo_design": False, "pref": "old", "checked": "16.2.0, 16.2.1"},
+    "17": {"version": "17.0.1", "grade": False, "area_diaph": False, "add_restraint": False, "frame_mesh": False,
+           "combo_design": False, "pref": "old", "checked": ""},
+    "18": {"version": "18.1.1", "grade": True, "area_diaph": False, "add_restraint": False, "frame_mesh": True,
+           "combo_design": False, "pref": "new", "checked": "18.1.1"},
+    "19": {"version": "19.1.0", "grade": True, "area_diaph": True, "add_restraint": False, "frame_mesh": True,
+           "combo_design": True, "pref": "new", "checked": "19.1.0"},
+    "20": {"version": "20.3.0", "grade": True, "area_diaph": True, "add_restraint": True, "frame_mesh": True,
+           "combo_design": True, "pref": "new", "checked": "20.1.0, 20.3.0"},
+    "21": {"version": "21.0.0", "grade": True, "area_diaph": True, "add_restraint": True, "frame_mesh": True,
+           "combo_design": True, "pref": "new", "checked": "21.0.0"},
+    "22": {"version": "22.6.0", "grade": True, "area_diaph": True, "add_restraint": True, "frame_mesh": True,
+           "combo_design": True, "pref": "new", "checked": "22.6.0"},
 }
 DEFAULT_ETABS_VERSION = "21"
 
@@ -119,7 +130,7 @@ class ETABSAgent(Agent):
         if mumty:
             w(f'  STORY "MUMTY"  HEIGHT {_ft(R.get("mumty_height", 2.7))}')
         for k in range(nfl, 0, -1):
-            sim = '  MASTERSTORY "Yes"' if k == nfl else f'  SIMILARTO "{names[nfl]}"'
+            sim = ' MASTERSTORY "Yes"' if k == nfl else f' SIMILARTO "{names[nfl]}"'   # spacing as ETABS writes it
             w(f'  STORY "{names[k]}"  HEIGHT {_ft(fh)}{sim}')
         w('  STORY "Base"  ELEV 0')
         w("")
@@ -137,9 +148,9 @@ class ETABSAgent(Agent):
         else:
             w('  GRIDSYSTEM "G1"  TYPE "CARTESIAN"  BUBBLESIZE 1.25')
             for i, x in enumerate(g.xs):
-                w(f'  GRID "G1"  LABEL "{chr(65 + i)}"  DIR "X"  COORD {_ft(X(x))}  VISIBLE "Yes"  BUBBLELOC "End"')
+                w(f'  GRID "G1"  LABEL "{chr(65 + i)}"  DIR "X"  COORD {_ft(X(x))} VISIBLE "Yes"  BUBBLELOC "End"')
             for j, y in enumerate(g.ys):
-                w(f'  GRID "G1"  LABEL "{j + 1}"  DIR "Y"  COORD {_ft(Y(y))}  VISIBLE "Yes"  BUBBLELOC "Start"')
+                w(f'  GRID "G1"  LABEL "{j + 1}"  DIR "Y"  COORD {_ft(Y(y))} VISIBLE "Yes"  BUBBLELOC "Start"')
         w("")
 
         # ---------------------------------------------------------------- materials
@@ -253,7 +264,7 @@ class ETABSAgent(Agent):
         w("$ AREA CONNECTIVITIES")
         for c in cells_sorted:
             i, j = c
-            w(f'  AREA  "{fid[c]}"  FLOOR  4  "{P(i, j)}"  "{P(i + 1, j)}"  "{P(i + 1, j + 1)}"  "{P(i, j + 1)}"  0  0  0  0')
+            w(f'  AREA "{fid[c]}"  FLOOR  4  "{P(i, j)}"  "{P(i + 1, j)}"  "{P(i + 1, j + 1)}"  "{P(i, j + 1)}"  0  0  0  0')
         w("")
 
         # ---------------------------------------------------------------- assigns
@@ -268,17 +279,20 @@ class ETABSAgent(Agent):
                 w(f'  POINTASSIGN  "{P(*n)}"  "MUMTY"  DIAPH "D1"')
         w("")
         span_of = lambda s: abs(g.xs[s[1][0]] - g.xs[s[0][0]]) + abs(g.ys[s[1][1]] - g.ys[s[0][1]])
+        mesh = not legacy and V["frame_mesh"]
+        col_x = '  MINNUMSTA 3 AUTOMESH "YES"  MESHATINTERSECTIONS "YES"' if mesh else ""
+        beam_x = '  MAXSTASPC 0.5 AUTOMESH "YES"  MESHATINTERSECTIONS "YES"' if mesh else ""
         w("$ LINE ASSIGNS")
         for k in range(1, nfl + 1):
             for n in nodes:
-                w(f'  LINEASSIGN  "{cid[n]}"  "{names[k]}"  SECTION "{csec}"')
+                w(f'  LINEASSIGN  "{cid[n]}"  "{names[k]}"  SECTION "{csec}"{col_x}')
             for s in segs:
-                w(f'  LINEASSIGN  "{bid[s]}"  "{names[k]}"  SECTION "{bsec(beam_depth(span_of(s)))}"  CARDINALPT 8')
+                w(f'  LINEASSIGN  "{bid[s]}"  "{names[k]}"  SECTION "{bsec(beam_depth(span_of(s)))}"  CARDINALPT 8{beam_x}')
         if mumty:
             for n in sorted(mumty_nodes):
-                w(f'  LINEASSIGN  "{cid[n]}"  "MUMTY"  SECTION "{csec}"')
+                w(f'  LINEASSIGN  "{cid[n]}"  "MUMTY"  SECTION "{csec}"{col_x}')
             for s in sorted(mumty_segs):
-                w(f'  LINEASSIGN  "{bid[s]}"  "MUMTY"  SECTION "{bsec(beam_depth(span_of(s)))}"  CARDINALPT 8')
+                w(f'  LINEASSIGN  "{bid[s]}"  "MUMTY"  SECTION "{bsec(beam_depth(span_of(s)))}"  CARDINALPT 8{beam_x}')
         w("")
 
         def has_slab(c, k):
@@ -468,7 +482,12 @@ class ETABSAgent(Agent):
 
         # ---------------------------------------------------------------- cases, mass, combos
         if not legacy:
-            w("$ LOAD CASES")
+            w("$ ANALYSIS OPTIONS")
+            w('  ACTIVEDOF "UX UY UZ RX RY RZ"')
+            w("")
+            w("$ LOAD CASES")                    # modal: periods / mode shapes (NBC 105 cl. 5.1, torsion cl. 5.5.2.1)
+            w('  LOADCASE "Modal"  TYPE  "Modal - Eigen"  INITCOND  "PRESET"')
+            w('  LOADCASE "Modal"  MAXMODES  12 MINMODES  1 EIGENSHIFTFREQ  0 EIGENCUTOFF  0 EIGENTOL  1E-09')
             for pat in ["Dead", "SDL"] + LIVES + [e[0] for e in EQ]:
                 w(f'  LOADCASE "{pat}"  TYPE  "Linear Static"  INITCOND  "PRESET"')
                 w(f'  LOADCASE "{pat}"  LOADPAT  "{pat}"  SF  1')
@@ -479,6 +498,8 @@ class ETABSAgent(Agent):
         mass = [("SDL", 1), ("Live", lam), ("LiveStorage", lam_s), ("LiveRoof", lam_r)]
         if legacy:   # ETABS 9: mass from the loads; self weight comes in through the Dead case
             w("$ ANALYSIS OPTIONS")
+            w('  ACTIVEDOF "UX UY UZ RX RY RZ"')
+            w('  DYNAMICS  MODES 12  MODETYPE "EIGEN"  TOL 0.0000001')
             w('  MASSOPTIONS  GRAVITY 9.80665  SOURCE "LOADS"  LATERALONLY "YES"    STORYLEVELONLY "YES"')
             for pat, sf in [("Dead", 1)] + mass:
                 if sf:
@@ -500,11 +521,26 @@ class ETABSAgent(Agent):
             for sg, sn in ((1, "+"), (-1, "-")):
                 combos.append((f"{ls}: DL+LL{sn}{nm_eq.rsplit('-', 1)[0]}", dead + live_l + [(nm_eq, sg)]))
         for nm, parts in combos:
-            w(f'  COMBO "{nm}"  TYPE "ADD"' if legacy else f'  COMBO "{nm}"  TYPE "Linear Add"')
+            strength = not nm.startswith("SLS")          # ultimate combinations are the design (strength) ones
+            if legacy:
+                w(f'  COMBO "{nm}"  TYPE "ADD"' + ('  DESIGN "CONCRETE"' if strength else ""))
+            else:
+                w(f'  COMBO "{nm}"  TYPE "Linear Add"')
+                if strength and V["combo_design"]:
+                    w(f'  COMBO "{nm}"  DESIGN "Concrete"  COMBOTYPE "Strength"')
             for case, sf in parts:
                 w(f'  COMBO "{nm}"  LOAD "{case}"  SF {_ft(sf)}' if legacy else
                   f'  COMBO "{nm}"  LOADCASE "{case}"  SF {_ft(sf)}')
         w("")
+        code = R["structure"].get("concrete_design_code", "IS 456:2000")
+        if not legacy:                            # concrete design code (ETABS 9 code names not verified: set it there)
+            w("$ CONCRETE DESIGN PREFERENCES")
+            if V["pref"] == "new":
+                w(f'  CONCRETEPREFERENCE  CODE "{code}" THDESIGN "EVERYSTEP-ALL"    CONSIDERMINECCENTRICITY "YES"    '
+                  'DESIGNFORBCCR "YES"')
+            else:
+                w(f'  CONCRETEPREFERENCE  CODE "{code}"THDESIGN "EVERYSTEP"    CONSIDERMINECCENTRICITY "YES"')
+            w("")
         w("$ END OF MODEL FILE")
         with open(path, "w", encoding="utf-8", newline="\r\n") as fh_:
             fh_.write("\n".join(L) + "\n")

@@ -69,6 +69,7 @@ structure:                     # NBC 105 / NBC 205 practice (verify with analysi
   max_plan_aspect: 3.0
   wall_thickness: 0.23
   analysis_required_above_storeys: 3   # soil test + seismic analysis for houses over 3 storeys
+  concrete_design_code: "IS 456:2000"   # ETABS concrete frame design code (with IS 13920 detailing)
 
 # Open land around the house: parking and mini garden (OutdoorAgent)
 site:

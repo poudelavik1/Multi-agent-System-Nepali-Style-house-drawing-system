@@ -106,6 +106,46 @@ Built-up: 2,695 sq ft; budget NPR 15,000,000
 [ProgramAgent] FIRST FLOOR: lobby1_F1, living1_F1, kitchen1_F1, dining1_F1, toilet1_F1, guest_bed1_F1, stair_F1
 [ProgramAgent] SECOND FLOOR: master_bed1_F2, toilet1_F2, bed1_F2, toilet2_F2, lobby1_F2, family1_F2, stair_F2
 [ProgramAgent] TERRACE FLOOR: puja1_F3, store1_F3, stair_F3
+[LayoutAgent] 2 leftover bay(s) merged into living/dining/family spaces (open plan).
+[LayoutAgent] Layout solved (optimal, objective 484). Stair bay (0, 0) on all floors.
+[VastuAgent] Main door on S-facing road wall, toward E end (avoid SW).
+[VastuAgent] Vastu: 15/18 rooms in a preferred zone.
+[VastuAgent] INFO: Vastu: kitchen1_F1 is in NE zone (score -5). Accepted because code/daylight/structure rules come first.
+[VastuAgent] INFO: Vastu: bed1_F2 is in NE zone (score -2). Accepted because code/daylight/structure rules come first.
+[AccessAgent] 13 doors placed with clash-free swings; stair entered at its floor-level end on 3 floor(s) through an opening (no door onto the flights).
+[AccessAgent] 1 unused passage bay(s) turned into shop godown / study / store rooms.
+[AccessAgent] ERROR: toilet1_F0 (GROUND FLOOR) cannot be reached from the entrance.
+[AccessAgent] ERROR: passage2_F0 (GROUND FLOOR) cannot be reached from the entrance.
+[AccessAgent] 14 doors placed with clash-free swings; stair entered at its floor-level end on 3 floor(s) through an opening (no door onto the flights).
+[DaylightAgent] WARNING: family1_F2: window 2.40 m wide is short of the 2.50 m target for a well-lit room.
+[DaylightAgent] Placed 11 windows (20% of floor area target, plus extra windows on every other allowed outside wall) and 4 toilet ventilators; north/east walls preferred, west avoided.
+[OutdoorAgent] Parking share: 85.0 m2 of open / setback land outside the right-of-way >= 20% of the plot (32.0 m2) OK.
+[CodeCheckAgent] Ground coverage 47% (max 70%) OK.
+[CodeCheckAgent] FAR 1.56 (max 1.75) OK. Built-up 250.4 m2.
+[CodeCheckAgent] Light plane: 9.0 m <= 18.0 m OK.
+[CodeCheckAgent] All bylaw / NBC 206 checks passed.
+[StructureAgent] WARNING: 1 shop(s) with open shutters on the ground floor under walled floors = soft-storey risk. Keep the rear and side infill walls full height, avoid removing walls later, and run a proper NBC 105 analysis (ETABS / OpenSeesPy).
+[StructureAgent] INFO: Stair core sits in a corner bay: if the stair walls are RCC, check torsional irregularity.
+[StructureAgent] Frame check done (preliminary, not a substitute for analysis).
+[CostAgent] Estimate: 2,695 sq ft built-up, premium finish, wooden ceiling -> NPR 218.5 lakh (incl. contingency).
+[CostAgent] Over budget with premium + wooden ceiling. Best fit: standard finish + pvc ceiling = NPR 149.8 lakh.
+[CostAgent] Within budget (NPR 150.0 lakh), margin NPR 0.2 lakh.
+[Orchestrator] Door/route problem in this layout -> re-solving with another layout (seed 18) before changing the program.
+===== design round 2 =====
+[SiteAgent] Road on: bottom (S, 6.0 m). Plot is S-facing.
+[SiteAgent] Plot 10.00 x 16.00 m = 160.0 m2 = 5.03 aana.
+[SiteAgent] Building height ~9.0 m (3 floors + mumty) -> neighbour setback 2.0 m (mixed).
+[SiteAgent] bottom main road 6.0 m (right-of-way 6.0 m): 1.5 m setback.
+[SiteAgent] Windows allowed on: top (N, neighbour), right (E, neighbour), bottom (S, road), left (W, neighbour).
+[SiteAgent] Buildable area after setbacks: 6.00 x 12.50 m.
+[StructureAgent] Stair bay: equal bays were too short for a dog-legged stair -> one row of bays made 4.43 m for the stair, the others 4.04 m.
+[StructureAgent] Column grid 3 x 4 lines, bays 3.00 x 4.03/4.04/4.43 m, 12 columns of 300 mm min. Same grid on every floor (no floating columns).
+[DaylightAgent] Every bay has an outside wall where windows are allowed.
+[ProgramAgent] Mixed use: 1 shop(s) along the road, separate residential stair with its own door from the road. Floors above are residential.
+[ProgramAgent] GROUND FLOOR: stair_F0, shop1_F0, toilet1_F0, store1_F0
+[ProgramAgent] FIRST FLOOR: lobby1_F1, living1_F1, kitchen1_F1, dining1_F1, toilet1_F1, guest_bed1_F1, stair_F1
+[ProgramAgent] SECOND FLOOR: master_bed1_F2, toilet1_F2, bed1_F2, toilet2_F2, lobby1_F2, family1_F2, stair_F2
+[ProgramAgent] TERRACE FLOOR: puja1_F3, store1_F3, stair_F3
 [LayoutAgent] 3 leftover bay(s) merged into living/dining/family spaces (open plan).
 [LayoutAgent] Layout solved (optimal, objective 484). Stair bay (0, 0) on all floors.
 [VastuAgent] Main door on S-facing road wall, toward E end (avoid SW).
@@ -128,5 +168,5 @@ Built-up: 2,695 sq ft; budget NPR 15,000,000
 [CostAgent] Estimate: 2,695 sq ft built-up, premium finish, wooden ceiling -> NPR 218.5 lakh (incl. contingency).
 [CostAgent] Over budget with premium + wooden ceiling. Best fit: standard finish + pvc ceiling = NPR 149.8 lakh.
 [CostAgent] Within budget (NPR 150.0 lakh), margin NPR 0.2 lakh.
-[Orchestrator] Design accepted in round 1.
+[Orchestrator] Design accepted in round 2.
 ```
