@@ -96,6 +96,11 @@ def _check_lengths(d):
             probs.append(f"{label}: road type must be one of {', '.join(ROAD_TYPES)} (not '{t}').")
         if t == "highway" and (_number(r.get("row")) or 0) <= 0 and _number(r.get("setback")) is None:
             probs.append(f"{label} is a highway: enter its right-of-way (RoW) from the Department of Roads.")
+    if str(d.get("soil_type") or "D").upper() not in ("A", "B", "C", "D"):
+        probs.append(f"soil_type must be A, B, C or D (NBC 105 cl. 4.1.3), not '{d.get('soil_type')}'.")
+    z = _number(d.get("seismic_zone"))
+    if d.get("seismic_zone") not in (None, "", 0) and (z is None or not 0.1 <= z <= 0.6):
+        probs.append("seismic_zone (NBC 105 zone factor Z) must be between 0.1 and 0.6 - see Table 4-5.")
     if str(d.get("footprint") or "auto") not in ("auto", "rectangle"):
         probs.append(f"footprint must be auto or rectangle (not '{d.get('footprint')}').")
     if str(d.get("daylight_strategy") or "double_height") not in ("double_height", "light_well"):

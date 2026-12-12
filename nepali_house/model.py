@@ -49,6 +49,9 @@ class Brief:
     parking: str = ""                    # none | inside (ground-floor bay) | open_sky (outdoor bay); "" = from wants_parking
     garden: bool = False                 # mini garden next to the parking (rules: site.garden in the rule file)
     footprint: str = ""                  # auto (L / stepped shapes when they help) | rectangle ("" = rule file)
+    seismic_zone: float = 0.0            # NBC 105 zone factor Z for the site (0 = rule file), Table 4-5
+    soil_type: str = ""                  # NBC 105 soil type A | B | C | D ("" = rule file), cl. 4.1.3
+    importance: float = 0.0              # NBC 105 importance factor I (0 = rule file), Table 4-6
 
     @property
     def parking_mode(self):

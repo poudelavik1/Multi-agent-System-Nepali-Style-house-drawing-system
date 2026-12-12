@@ -162,20 +162,18 @@ def connected(cs):
 
 
 def reentrant_projections(b):
-    """IS 1893 Table 5 / NBC 105 re-entrant corners: for each cut-out of an L / T / stepped plan, the projections
-    of the building beyond the inside corner as shares of the plan size in x and y. The plan is irregular when
-    BOTH shares of one corner exceed the limit (15%). Returns the worst corner's (x share, y share)."""
+    """NBC 105:2020 cl. 5.5.2.2 re-entrant corners: the largest projection of the structure beyond an inside
+    corner, as a share of the overall plan dimension, in x and in y. The structure has a re-entrant corner
+    irregularity in a direction when that share exceeds the limit (15%) - one direction is enough."""
     if is_full(b):
         return 0.0, 0.0
     house = house_polygon(b)
     x0, y0, x1, y1 = house.bounds
     missing = box(x0, y0, x1, y1).difference(house)
-    worst = (0.0, 0.0)
+    px = py = 0.0
     for m in (missing.geoms if hasattr(missing, "geoms") else [missing]):
         if m.is_empty:
             continue
         mx0, my0, mx1, my1 = m.bounds
-        p = ((mx1 - mx0) / (x1 - x0), (my1 - my0) / (y1 - y0))
-        if min(p) > min(worst):
-            worst = p
-    return worst
+        px, py = max(px, (mx1 - mx0) / (x1 - x0)), max(py, (my1 - my0) / (y1 - y0))
+    return px, py

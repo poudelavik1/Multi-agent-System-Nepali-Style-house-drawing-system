@@ -8,9 +8,15 @@ What goes into the model (units kN, m):
   * slabs      : one per bay, with openings at the stair bay, light wells and the double-height bay (level 1)
   * loads      : Dead (self weight), SDL (floor finish, roof finish, false ceiling, brick walls drawn on each
                  floor as beam line loads minus windows/doors, half-bay partitions as slab loads, parapets),
-                 Live (by room use, NBC 103), EQX / EQY patterns (define the NBC 105 coefficients in ETABS)
-  * combos     : NBC 105:2020 - 1.2DL + 1.5LL and DL + 0.3LL +/- EQ
+                 Live / LiveStorage / LiveRoof (by room use, NBC 103),
+                 EQX / EQY for the ultimate and serviceability limit states: NBC 105 user coefficients
+                 (nepali_house/seismic.py) with +/- 0.1 b accidental eccentricity (cl. 5.7)
+  * stiffness  : cracked-section property modifiers, NBC 105 cl. 3.4 Table 3-1 (beams 0.35, columns 0.70,
+                 shear 0.40)
+  * mass       : self weight + SDL + 0.3 live + 0.6 storage live, roof live nil (NBC 105 cl. 5.2, Table 5-1)
+  * combos     : NBC 105 cl. 3.6.1 - 1.2DL + 1.5LL and DL + lambda LL +/- E, ULS and SLS
   * diaphragm  : rigid, one per floor level
+  Keywords follow e2k files exported by ETABS 21 (materials, sections, SEISMIC, MASSSOURCELOAD, ...).
 The model is a starting point for analysis: check sections, loads and seismic parameters before design.
 """
 import datetime
@@ -41,6 +47,8 @@ class ETABSAgent(Agent):
     def write(self, b, path):
         from ..footprint import cells as built_cells
         R, br, g = b.rules, b.brief, b.grid
+        from ..seismic import nbc105
+        seis = nbc105(b)                                   # NBC 105:2020 coefficients (None without rules)
         fh = R["floor_height"]
         nfl = br.floors
         built = built_cells(b)
@@ -68,8 +76,8 @@ class ETABSAgent(Agent):
         w("")
         w("$ CONTROLS")
         w('  UNITS  "KN"  "M"  "C"')
-        w(f'  TITLE1  "{br.name}"')
-        w(f'  TITLE2  "Concept model - {br.use_type}, {nfl} floor(s), owner {br.owner or "-"}"')
+        w(f'  TITLE2  "{br.name}"')            # ETABS 21 exports write TITLE2 only
+        w(f'$ Concept model - {br.use_type}, {nfl} floor(s), owner {br.owner or "-"}')
         w("")
 
         # ---------------------------------------------------------------- stories
@@ -96,33 +104,41 @@ class ETABSAgent(Agent):
         fck = 20.0
         E = 5000 * math.sqrt(fck) * 1000
         w("$ MATERIAL PROPERTIES")
-        w(f'  MATERIAL  "M20"  TYPE "Concrete"  WEIGHTPERVOLUME {_ft(GAMMA_RCC)}')
-        w(f'  MATERIAL  "M20"  SYMTYPE "Isotropic"  E {E:.0f}  U 0.2  A 1E-05')
-        w(f'  MATERIAL  "M20"  FC {fck * 1000:.0f}')
-        w('  MATERIAL  "Fe500"  TYPE "Rebar"  WEIGHTPERVOLUME 76.9729')
-        w('  MATERIAL  "Fe500"  SYMTYPE "Uniaxial"  E 200000000  A 1.17E-05')
-        w('  MATERIAL  "Fe500"  FY 500000  FU 545000')
+        w(f'  MATERIAL  "M20"    TYPE "Concrete"    GRADE "M20"    WEIGHTPERVOLUME {_ft(GAMMA_RCC)}')
+        w(f'  MATERIAL  "M20"    SYMTYPE "Isotropic"  E {E:.0f}  U 0.2  A 1E-05')
+        w(f'  MATERIAL  "M20"    FC {fck * 1000:.0f}')
+        w('  MATERIAL  "Fe500"    TYPE "Rebar"    GRADE "HYSD Grade 500"    WEIGHTPERVOLUME 76.9729')
+        w('  MATERIAL  "Fe500"    SYMTYPE "Uniaxial"  E 200000000  A 1.17E-05')
+        w('  MATERIAL  "Fe500"  FY 500000  FU 545000 FYE 550000  FUE 599500')
         w("")
 
         # ---------------------------------------------------------------- sections
         def beam_depth(span):
-            return max(0.35, math.ceil(span / 12 / 0.025 - 1e-9) * 0.025)
+            # rounded: 14 * 0.025 is 0.35000000000000003, which made a second "B230X350" section
+            return round(max(0.35, math.ceil(span / 12 / 0.025 - 1e-9) * 0.025), 3)
         spans = [g.xs[i + 1] - g.xs[i] for i in range(g.nx)] + [g.ys[j + 1] - g.ys[j] for j in range(g.ny)]
         depths = sorted({beam_depth(s) for s in spans})
         bsec = lambda d: f"B230X{round(d * 1000)}"
         csec = f"C{round(col * 1000)}X{round(col * 1000)}"
+        ck = seis["cracked"] if seis else {"beam": 0.35, "column": 0.70, "shear": 0.40}
         w("$ FRAME SECTIONS")
-        w(f'  FRAMESECTION  "{csec}"  MATERIAL "M20"  SHAPE "Concrete Rectangular"  D {_ft(col)}  B {_ft(col)}')
+        w(f'  FRAMESECTION  "{csec}"  MATERIAL "M20"  SHAPE "Concrete Rectangular"  D {_ft(col)} B {_ft(col)} ')
         for d in depths:
-            w(f'  FRAMESECTION  "{bsec(d)}"  MATERIAL "M20"  SHAPE "Concrete Rectangular"  D {_ft(d)}  B 0.23')
+            w(f'  FRAMESECTION  "{bsec(d)}"  MATERIAL "M20"  SHAPE "Concrete Rectangular"  D {_ft(d)} B 0.23 ')
+        # cracked-section stiffness, NBC 105 cl. 3.4 Table 3-1 (flexure EcIg x factor, shear 0.40 EcAw)
+        w(f'  FRAMESECTION  "{csec}"  A2MOD {_ft(ck["shear"])} A3MOD {_ft(ck["shear"])} '
+          f'I2MOD {_ft(ck["column"])} I3MOD {_ft(ck["column"])} ')
+        for d in depths:
+            w(f'  FRAMESECTION  "{bsec(d)}"  A2MOD {_ft(ck["shear"])} A3MOD {_ft(ck["shear"])} '
+              f'I2MOD {_ft(ck["beam"])} I3MOD {_ft(ck["beam"])} ')
         w("")
         w("$ CONCRETE SECTIONS")
-        w(f'  CONCRETESECTION  "{csec}"  LONGBARMATERIAL "Fe500"  CONFINEBARMATERIAL "Fe500"  TYPE "COLUMN"  '
-          f'PATTERN "Rectangular"  CONFINEMENTTYPE "Ties"  COVER 0.04  NUMBARS3DIR 2  NUMBARS2DIR 2  '
-          f'BARSIZE "16"  TIEBARSIZE "8"  TIESPACING 0.15  NUMTIEBARS3DIR 2  NUMTIEBARS2DIR 2  DESIGNTYPE "DESIGN"')
+        w(f'  CONCRETESECTION  "{csec}"  LONGBARMATERIAL "Fe500"  CONFINEBARMATERIAL "Fe500"  TYPE "Column"  '
+          f'PATTERN "R-5-3"  TRANSREINF "TIES"  DESIGNCHECK "DESIGN"  COVER 0.04 LONGBARAREA 0.0002011 '
+          f'CONFINEBARAREA 5.03E-05 CONFINEBARSPACING 0.15 NUMCONFINEBARS3 3 NUMCONFINEBARS2 3 ')
         for d in depths:
-            w(f'  CONCRETESECTION  "{bsec(d)}"  LONGBARMATERIAL "Fe500"  CONFINEBARMATERIAL "Fe500"  TYPE "BEAM"  '
-              f'COVERTOP 0.04  COVERBOTTOM 0.04')
+            w(f'  CONCRETESECTION  "{bsec(d)}"  LONGBARMATERIAL "Fe500"  CONFINEBARMATERIAL "Fe500"  TYPE "Beam"  '
+              f'COVERTOP 0.04 COVERBOTTOM 0.04 ATI 0 ABI 0 ATJ 0 ABJ 0 ')
         w("")
         w("$ SLAB PROPERTIES")
         w(f'  SHELLPROP  "S{round(slab_t * 1000)}"  PROPTYPE "Slab"  MATERIAL "M20"  MODELINGTYPE "ShellThin"  '
@@ -132,7 +148,7 @@ class ETABSAgent(Agent):
               'SLABTYPE "Slab"  SLABTHICKNESS 0.1')
         w("")
         w("$ DIAPHRAGM NAMES")
-        w('  DIAPHRAGM "D1"  TYPE RIGID')
+        w('  DIAPHRAGM "D1"    TYPE RIGID')
         w("")
 
         # ---------------------------------------------------------------- geometry (plan objects)
@@ -206,18 +222,32 @@ class ETABSAgent(Agent):
             for c in cells_sorted:
                 if has_slab(c, k):
                     slabs.setdefault(k, []).append(c)
-                    w(f'  AREAASSIGN  "{fid[c]}"  "{names[k]}"  SECTION "S{round(slab_t * 1000)}"  DIAPHRAGM "D1"')
+                    w(f'  AREAASSIGN  "{fid[c]}"  "{names[k]}"  SECTION "S{round(slab_t * 1000)}"  DIAPH  "D1"  '
+                      'ADDRESTRAINT "No"  CARDINALPOINT "TOP"  TRANSFORMSTIFFNESSFOROFFSETS "No"')
         if mumty:
-            w(f'  AREAASSIGN  "{fid[stair_cell]}"  "MUMTY"  SECTION "S100"  DIAPHRAGM "D1"')
+            w(f'  AREAASSIGN  "{fid[stair_cell]}"  "MUMTY"  SECTION "S100"  DIAPH  "D1"  '
+              'ADDRESTRAINT "No"  CARDINALPOINT "TOP"  TRANSFORMSTIFFNESSFOROFFSETS "No"')
         w("")
 
         # ---------------------------------------------------------------- loads
+        top_story = "MUMTY" if mumty else names[nfl]
+        EQ = ["EQX-ULS", "EQY-ULS", "EQX-SLS", "EQY-SLS"]
+        LIVES = ["Live", "LiveStorage", "LiveRoof"]        # lambda 0.3 / 0.6 / roof (nil in seismic weight)
         w("$ LOAD PATTERNS")
         w('  LOADPATTERN "Dead"  TYPE  "Dead"  SELFWEIGHT  1')
-        w('  LOADPATTERN "SDL"  TYPE  "Super Dead"  SELFWEIGHT  0')
-        w('  LOADPATTERN "Live"  TYPE  "Live"  SELFWEIGHT  0')
-        w('  LOADPATTERN "EQX"  TYPE  "Seismic"  SELFWEIGHT  0')
-        w('  LOADPATTERN "EQY"  TYPE  "Seismic"  SELFWEIGHT  0')
+        w('  LOADPATTERN "SDL"  TYPE  "Dead"  SELFWEIGHT  0')
+        for lv in LIVES:
+            w(f'  LOADPATTERN "{lv}"  TYPE  "Live"  SELFWEIGHT  0')
+        for eq in EQ:
+            w(f'  LOADPATTERN "{eq}"  TYPE  "Seismic"  SELFWEIGHT  0')
+        if seis:
+            # NBC 105 Equivalent Static Method as an ETABS "User Coefficient" load (the same lines ETABS 21 exports)
+            for eq in EQ:
+                d = eq[2]
+                cd = seis["Cd_uls"] if eq.endswith("ULS") else seis["Cd_sls"]
+                w(f'  SEISMIC "{eq}"  "User Coefficient"    DIR "{d} {d}+ECC {d}-ECC"  ECC {_ft(seis["ecc"])}  '
+                  f'TOPSTORY "{top_story}"    BOTTOMSTORY "Base"    SHEARCOEFF {cd:.4f}  '
+                  f'HEIGHTEXPONENT {seis["k"]:.3f}')
         w("")
 
         def rooms_at(f, x, y):
@@ -301,7 +331,7 @@ class ETABSAgent(Agent):
                 line_loads.append((bid[s], "MUMTY", GAMMA_BRICK * 0.115 * 0.3))   # small parapet on mumty roof
 
         # area loads per slab
-        area_sdl, area_live = [], []
+        area_sdl, area_live = [], []                       # area_live: (area, story, kN/m2, pattern)
         for k, cs in slabs.items():
             f = k
             for c in cs:
@@ -310,9 +340,16 @@ class ETABSAgent(Agent):
                 is_roof = (k == nfl)
                 sdl = ROOF_FINISH if is_roof else FLOOR_FINISH
                 live = LIVE["roof"] if is_roof else LIVE["default"]
+                pat = "LiveRoof" if is_roof else "Live"
                 rs = [r for r in b.rooms_on(f) if r.cell == c] if not (is_roof and not br.terrace_floor) else []
                 if rs:
                     live = max(LIVE.get(r.type, LIVE["default"]) for r in rs)
+                    if any(r.type == "godown" for r in rs):
+                        pat = "LiveStorage"                 # storage: lambda 0.6 (NBC 105 Table 5-1)
+                    elif is_roof and all(r.type in ("open_terrace",) for r in rs):
+                        pat = "LiveRoof"                    # open roof: nil in the seismic weight
+                    else:
+                        pat = "Live"
                     if br.ceiling != "none" and any(r.type not in OPEN_TYPES for r in rs) and not is_roof:
                         sdl += CEILING.get(br.ceiling, 0.0)
                     halves = [r for r in rs if r.size == "half"]
@@ -322,10 +359,10 @@ class ETABSAgent(Agent):
                         hp = (R.get("mumty_height", 2.7) if is_roof else fh) - slab_t
                         sdl += GAMMA_BRICK * int_t * hp * Lp / A
                 area_sdl.append((fid[c], names[k], sdl))
-                area_live.append((fid[c], names[k], live))
+                area_live.append((fid[c], names[k], live, pat))
         if mumty:
             area_sdl.append((fid[stair_cell], "MUMTY", ROOF_FINISH))
-            area_live.append((fid[stair_cell], "MUMTY", 0.75))
+            area_live.append((fid[stair_cell], "MUMTY", 0.75, "LiveRoof"))
 
         w("$ FRAME OBJECT LOADS")
         for lbl, story, q in line_loads:
@@ -333,28 +370,36 @@ class ETABSAgent(Agent):
         w("")
         w("$ SHELL OBJECT LOADS")
         for lbl, story, q in area_sdl:
-            w(f'  AREALOAD  "{lbl}"  "{story}"  TYPE "UNIFLOAD"  DIR "GRAV"  LC "SDL"  FVAL {q:.3f}')
-        for lbl, story, q in area_live:
-            w(f'  AREALOAD  "{lbl}"  "{story}"  TYPE "UNIFLOAD"  DIR "GRAV"  LC "Live"  FVAL {q:.3f}')
+            w(f'  AREALOAD  "{lbl}"  "{story}"  TYPE "UNIFF"  DIR "GRAV"  LC "SDL"  FVAL {q:.3f}')
+        for lbl, story, q, pat in area_live:
+            w(f'  AREALOAD  "{lbl}"  "{story}"  TYPE "UNIFF"  DIR "GRAV"  LC "{pat}"  FVAL {q:.3f}')
         w("")
 
         # ---------------------------------------------------------------- cases, mass, combos
         w("$ LOAD CASES")
-        for pat in ("Dead", "SDL", "Live", "EQX", "EQY"):
+        for pat in ["Dead", "SDL"] + LIVES + EQ:
             w(f'  LOADCASE "{pat}"  TYPE  "Linear Static"  INITCOND  "PRESET"')
             w(f'  LOADCASE "{pat}"  LOADPAT  "{pat}"  SF  1')
         w("")
-        w("$ MASS SOURCE")
-        w('  MASSSOURCE  "MsSrc1"  INCLUDEELEMENTS "Yes"  INCLUDEADDEDMASS "Yes"  INCLUDELOADS "Yes"  '
-          'INCLUDELATERALONLY "Yes"  LUMPMASS "Yes"  ISDEFAULT "Yes"')
-        w('  MASSSOURCE  "MsSrc1"  LOADPAT "SDL"  SF 1')
-        w('  MASSSOURCE  "MsSrc1"  LOADPAT "Live"  SF 0.3')
+        lam = seis["live"] if seis else 0.3
+        lam_s = seis["live_storage"] if seis else 0.6
+        lam_r = seis["roof_live_in_weight"] if seis else 0.0
+        w("$ MASS SOURCE")                       # NBC 105 cl. 5.2 / Table 5-1: DL + lambda LL, roof live nil
+        w('  MASSSOURCE  "MsSrc1"    INCLUDEELEMENTS "Yes"    INCLUDEADDEDMASS "Yes"    INCLUDELOADS "Yes"    '
+          'INCLUDEMOVE "No"    INCLUDELATERALMASS "Yes"    INCLUDEVERTICALMASS "No"    LUMPATSTORIES "Yes"    '
+          'ISDEFAULT "Yes"')
+        for pat, sf in (("SDL", 1), ("Live", lam), ("LiveStorage", lam_s), ("LiveRoof", lam_r)):
+            if sf:
+                w(f'  MASSSOURCELOAD  "MsSrc1"  "{pat}"  {_ft(sf)}')
         w("")
-        w("$ LOAD COMBINATIONS")
-        combos = [("1.2DL+1.5LL", [("Dead", 1.2), ("SDL", 1.2), ("Live", 1.5)])]
-        for eq in ("EQX", "EQY"):
-            for sg, sn in ((1, "+"), (-1, "-")):
-                combos.append((f"DL+0.3LL{sn}{eq}", [("Dead", 1), ("SDL", 1), ("Live", 0.3), (eq, sg)]))
+        w("$ LOAD COMBINATIONS")                 # NBC 105 cl. 3.6.1: 1.2DL + 1.5LL and DL + lambda LL + E
+        dead = [("Dead", 1), ("SDL", 1)]
+        live_l = [("Live", lam), ("LiveStorage", lam_s), ("LiveRoof", lam)]
+        combos = [("1.2DL+1.5LL", [("Dead", 1.2), ("SDL", 1.2)] + [(lv, 1.5) for lv in LIVES])]
+        for ls in ("ULS", "SLS"):
+            for d in ("X", "Y"):
+                for sg, sn in ((1, "+"), (-1, "-")):
+                    combos.append((f"{ls}: DL+LL{sn}EQ{d}", dead + live_l + [(f"EQ{d}-{ls}", sg)]))
         for nm, parts in combos:
             w(f'  COMBO "{nm}"  TYPE "Linear Add"')
             for case, sf in parts:
@@ -369,9 +414,12 @@ class ETABSAgent(Agent):
         n_slabs = sum(len(v) for v in slabs.values()) + (1 if mumty else 0)
         self.say(b, f"ETABS model written: {path} - {nfl} storey(s){' + mumty' if mumty else ''}, "
                     f"{n_cols} columns ({csec}), {n_beams} beams ({', '.join(bsec(d) for d in depths)}), "
-                    f"{n_slabs} slab panels, {len(line_loads)} wall/parapet line loads.")
+                    f"{n_slabs} slab panels, {len(line_loads)} wall/parapet line loads"
+                    + (f"; {seis['code']} seismic Cd {seis['Cd_uls']:.3f} (ULS) / {seis['Cd_sls']:.3f} (SLS), "
+                       f"k {seis['k']:.2f}, ecc {seis['ecc']}, cracked sections (beams {ck['beam']}, columns "
+                       f"{ck['column']})." if seis else "."))
         b.etabs = {"path": str(path), "columns": n_cols, "beams": n_beams, "slabs": n_slabs, "column": csec,
-                   "beams_sections": [bsec(d) for d in depths], "line_loads": len(line_loads)}
+                   "beams_sections": [bsec(d) for d in depths], "line_loads": len(line_loads), "seismic": seis}
         return path
 
     @staticmethod

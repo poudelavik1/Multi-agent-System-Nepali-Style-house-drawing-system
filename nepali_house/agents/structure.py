@@ -234,14 +234,15 @@ class StructureAgent(Agent):
         if not is_full(b):
             px, py = reentrant_projections(b)
             lim = b.rules.get("footprint", {}).get("reentrant_limit", 0.15)
-            if min(px, py) > lim:
-                self.issue(b, "warning", f"L / stepped plan: past an inside corner the building projects {px:.0%} and "
-                                         f"{py:.0%} of the plan size (both > {lim:.0%}: re-entrant corner "
-                                         "irregularity, IS 1893 Table 5 / NBC 105) - provide a seismic separation "
-                                         "joint at the corner or a full 3D analysis.")
+            dirs = [f"{d} {v:.0%}" for d, v in (("X", px), ("Y", py)) if v > lim]
+            if dirs:
+                self.issue(b, "warning", f"L / stepped plan: re-entrant corner irregularity in {' and '.join(dirs)} "
+                                         f"(projection > {lim:.0%} of the plan size, NBC 105:2020 cl. 5.5.2.2) - "
+                                         "provide a seismic separation joint at the corner or analyse the building "
+                                         "as irregular (3D model, torsion and diaphragm checked).")
             else:
-                self.say(b, f"L / stepped plan: inside-corner projections {px:.0%} / {py:.0%} - not both above "
-                            f"{lim:.0%}, regular in plan.")
+                self.say(b, f"L / stepped plan: inside-corner projections X {px:.0%} / Y {py:.0%} <= {lim:.0%} - "
+                            "no re-entrant corner irregularity (NBC 105:2020 cl. 5.5.2.2).")
         if b.double_height:
             self.issue(b, "info", f"Double-height room in bay {b.double_height['cell']}: first-floor slab left out "
                                   "there - keep the beams on all four sides at first-floor level (they tie the "

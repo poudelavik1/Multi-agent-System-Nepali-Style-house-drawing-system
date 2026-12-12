@@ -88,6 +88,9 @@ def load_into_state(d):
     s["garden"] = bool(d.get("garden", False))
     s["daylight_strategy"] = d.get("daylight_strategy") or "double_height"
     s["footprint"] = d.get("footprint") or "auto"
+    s["seismic_zone"] = float(d.get("seismic_zone") or 0.35)
+    s["soil_type"] = str(d.get("soil_type") or "D").upper()
+    s["importance"] = float(d.get("importance") or 1.0)
     s["budget_lakh"] = float(d.get("budget_npr", 0) or 0) / 1e5
 
 
@@ -100,7 +103,7 @@ if "loaded" not in st.session_state:
 KEEP = ["name", "owner", "plot_kitta", "ward", "plot_area_local", "units", "north_deg", "plot_type", "plot_width",
         "plot_depth", "use_type", "style", "municipality", "floors", "bedrooms", "terrace_floor", "parking", "garden",
         "vastu_mode", "daylight", "kitchen_style", "ceiling", "finish", "budget_lakh", "design_level",
-        "daylight_strategy", "footprint"]
+        "daylight_strategy", "footprint", "seismic_zone", "soil_type", "importance"]
 for _k in KEEP:
     if _k in st.session_state:
         st.session_state[_k] = st.session_state[_k]
@@ -178,7 +181,7 @@ def form_to_dict():
         d["edges"] = edges
     for k in ("use_type", "style", "municipality", "floors", "terrace_floor", "bedrooms", "parking", "garden",
               "vastu_mode", "daylight", "kitchen_style", "ceiling", "finish", "design_level",
-              "daylight_strategy", "footprint"):
+              "daylight_strategy", "footprint", "seismic_zone", "soil_type", "importance"):
         d[k] = s[k]
     d["budget_npr"] = int(round(float(s["budget_lakh"]) * 1e5))
     return d
@@ -401,6 +404,18 @@ with tab_house:
                  format_func={"urban": "City house",
                               "village": "Village house (verandah, balcony, back kitchen door)"}.get)
     c3.selectbox("Rules (municipality)", municipalities(), key="municipality")
+    st.session_state.setdefault("seismic_zone", 0.35)
+    st.session_state.setdefault("soil_type", "D")
+    st.session_state.setdefault("importance", 1.0)
+    c1, c2, c3 = st.columns(3)
+    c1.number_input("Seismic zone factor Z (NBC 105 Table 4-5)", min_value=0.1, max_value=0.6, step=0.05,
+                    key="seismic_zone", help="Kathmandu 0.35, Pokhara 0.3, Bharatpur / Hetauda 0.4 ... see NBC 105 "
+                                             "Table 4-5 or Figure 4-4 for your site.")
+    c2.selectbox("Soil type (NBC 105 cl. 4.1.3)", ["A", "B", "C", "D"], key="soil_type",
+                 help="A stiff / rock, B medium, C soft, D very soft. Kathmandu valley municipalities are D "
+                      "(Table 4-4).")
+    c3.selectbox("Importance factor I (NBC 105 Table 4-6)", [1.0, 1.25, 1.5], key="importance",
+                 help="1.0 ordinary houses; 1.25 / 1.5 for schools, hospitals and similar.")
     c1, c2, c3, c4 = st.columns(4)
     c1.number_input("Floors", 1, 5, key="floors")
     c2.number_input("Bedrooms", 1, 8, key="bedrooms")
@@ -510,8 +525,9 @@ with tab_run:
             if e2k.exists():
                 cols[2].download_button("Download ETABS model (.e2k)", e2k.read_bytes(), file_name=e2k.name,
                                         help="Open ETABS > File > Import > ETABS .e2k Text File. Grids, storeys, "
-                                             "columns, beams, slabs, wall/finish/live loads and NBC 105 "
-                                             "combinations are included; add the seismic coefficients.")
+                                             "columns, beams, slabs, wall/finish/live loads, NBC 105 seismic "
+                                             "loads (ULS and SLS, 0.1b eccentricity), cracked-section stiffness, "
+                                             "mass source and combinations are included. Check the site values.")
         cols[3].download_button("Download report (.md)", open(res["report"], "rb").read(),
                                 file_name=Path(res["report"]).name)
         cols[4].caption(f"Also saved in the folder: {OUT}")

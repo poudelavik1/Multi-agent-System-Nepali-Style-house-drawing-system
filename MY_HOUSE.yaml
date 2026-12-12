@@ -41,6 +41,9 @@ vastu_mode: prefer             # strict | prefer | ignore
 daylight: high                 # high | normal
 daylight_strategy: double_height  # double_height (tall-window living room) | light_well, for bays with no outside wall
 footprint: auto                # auto (L / stepped house when it helps) | rectangle
+seismic_zone: 0.35             # NBC 105 zone factor Z for the site (Table 4-5); Kathmandu 0.35
+soil_type: D                   # NBC 105 soil type A-D (cl. 4.1.3); Kathmandu valley = D
+importance: 1.0                # NBC 105 importance factor (Table 4-6); ordinary house 1.0
 kitchen_style: open            # open (modern modular) | closed
 ceiling: gypsum                # none | pvc | gypsum | wooden  (false ceiling)
 finish: standard               # basic | standard | premium

@@ -27,6 +27,26 @@ def write_report(b, orch, out_dir):
              f" (floor height {b.rules['floor_height']:.2f} m, stair flights >= "
              f"{b.rules['structure'].get('stair_min_flight', 0.9):.2f} m, rules/premium.yaml)"
              if br.design_level == "premium" else ""), ""]
+    from .seismic import nbc105
+    sz = nbc105(b) if b.grid else None
+    if sz:
+        L += [f"## Seismic design coefficients ({sz['code']}, Equivalent Static Method)", "",
+              f"- Site: zone factor Z = {sz['Z']} (Table 4-5), soil type {sz['soil']} (cl. 4.1.3), importance "
+              f"factor I = {sz['I']} (Table 4-6) - **confirm these for the actual site**",
+              f"- Period: T1 = 1.25 x 0.075 x H^0.75 = {sz['T1']:.3f} s with H = {sz['H']:.2f} m (cl. 5.1.2, 5.1.3)",
+              f"- Spectral shape Ch(T1) = {sz['Ch']:.3f}, elastic spectrum C(T1) = Ch Z I = {sz['C']:.4f} (cl. 4.1)",
+              f"- Ultimate limit state: Cd = C / (R_mu x Omega_u) = {sz['C']:.4f} / ({sz['R_mu']:g} x "
+              f"{sz['omega_u']:g}) = **{sz['Cd_uls']:.4f}** (cl. 6.1.1, Table 5-2 RC moment frame)",
+              f"- Serviceability limit state: Cd = 0.20 C / Omega_s = **{sz['Cd_sls']:.4f}** (cl. 4.2, 6.1.2)",
+              f"- Height exponent k = {sz['k']:.2f} (cl. 6.3); accidental eccentricity +/- {sz['ecc']} b (cl. 5.7)",
+              f"- Cracked sections (cl. 3.4, Table 3-1): beams {sz['cracked']['beam']} EcIg, columns "
+              f"{sz['cracked']['column']} EcIg, shear {sz['cracked']['shear']} EcAw",
+              f"- Seismic weight: DL + {sz['live']} LL ({sz['live_storage']} for storage), roof live nil "
+              "(cl. 5.2, Table 5-1); combinations 1.2DL + 1.5LL, DL + lambda LL + E (cl. 3.6.1)",
+              f"- Check in ETABS: inter-storey drift <= {sz['drift_uls']} (ULS, deflections x R_mu) and "
+              f"<= {sz['drift_sls']} (SLS) (cl. 5.6), irregularities (cl. 5.5)",
+              "- Values from NBC 105:2020 - check against NBC 105:2025. The ETABS model (.e2k) uses all of these.",
+              ""]
     od = getattr(b, "outdoor", None) or {}
     if od:
         pk = od.get("parking")
