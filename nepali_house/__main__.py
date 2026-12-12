@@ -13,6 +13,8 @@ def main(argv=None):
     ap.add_argument("-o", "--out", default="out")
     ap.add_argument("--llm", action="store_true", help="parse a free-text brief with Claude (needs ANTHROPIC_API_KEY)")
     ap.add_argument("--png", action="store_true", help="also render PNG previews")
+    ap.add_argument("--etabs-version", default=None,
+                    help="ETABS version for the .e2k model: 9.7, 16, 17, 18, 19, 20, 21 (default) or 22")
     a = ap.parse_args(argv)
     if a.llm:
         from .agents.brief_llm import BriefAgent
@@ -23,6 +25,14 @@ def main(argv=None):
         except BriefError as ex:
             print(ex)
             return 1
+    if a.etabs_version:
+        from .agents.etabs import etabs_profile
+        try:
+            etabs_profile(a.etabs_version)
+        except ValueError as ex:
+            print(ex)
+            return 1
+        brief.etabs_version = a.etabs_version
     orch = Orchestrator(brief)
     b = orch.run()
     for line in b.log:

@@ -41,12 +41,43 @@ def _ft(x):
     return f"{x:.4f}".rstrip("0").rstrip(".") if abs(x) > 1e-9 else "0"
 
 
+# ETABS versions the .e2k can be written for. Each profile was checked against .e2k files exported by that
+# version (public examples on GitHub and the user's own ETABS 21 exports):
+#   legacy        ETABS 9.x text format (MATERIAL M/W, SHAPE "Rectangular", LOADCASE ... "QUAKE", "USER_COEFF",
+#                 MASSOPTIONS, COMBO ... "ADD"), checked on a 9.7.3 export
+#   grade         MATERIAL ... GRADE "..."                       (18.1 and later)
+#   area_diaph    AREAASSIGN ... DIAPH "D1"                      (19.1 and later)
+#   add_restraint AREAASSIGN ... ADDRESTRAINT "No"               (20.3 and later)
+# The diaphragm is also assigned on every joint (POINTASSIGN ... DIAPH), which all versions read.
+ETABS_VERSIONS = {
+    "9.7": {"version": "9.7.4", "legacy": True, "checked": "9.7.3"},
+    "16": {"version": "16.2.1", "grade": False, "area_diaph": False, "add_restraint": False, "checked": "16.2.0, 16.2.1"},
+    "17": {"version": "17.0.1", "grade": False, "area_diaph": False, "add_restraint": False, "checked": ""},
+    "18": {"version": "18.1.1", "grade": True, "area_diaph": False, "add_restraint": False, "checked": "18.1.1"},
+    "19": {"version": "19.1.0", "grade": True, "area_diaph": True, "add_restraint": False, "checked": "19.1.0"},
+    "20": {"version": "20.3.0", "grade": True, "area_diaph": True, "add_restraint": True, "checked": "20.1.0, 20.3.0"},
+    "21": {"version": "21.0.0", "grade": True, "area_diaph": True, "add_restraint": True, "checked": "21.0.0"},
+    "22": {"version": "22.6.0", "grade": True, "area_diaph": True, "add_restraint": True, "checked": "22.6.0"},
+}
+DEFAULT_ETABS_VERSION = "21"
+
+
+def etabs_profile(version):
+    v = str(version or DEFAULT_ETABS_VERSION).strip()
+    key = v if v in ETABS_VERSIONS else v.split(".")[0]
+    if key not in ETABS_VERSIONS:
+        raise ValueError(f"ETABS version {version} is not supported - use one of {', '.join(ETABS_VERSIONS)}")
+    return key, ETABS_VERSIONS[key]
+
+
 class ETABSAgent(Agent):
     name = "ETABSAgent"
 
-    def write(self, b, path):
+    def write(self, b, path, version=None):
         from ..footprint import cells as built_cells
         R, br, g = b.rules, b.brief, b.grid
+        vkey, V = etabs_profile(version or getattr(br, "etabs_version", "") or DEFAULT_ETABS_VERSION)
+        legacy = V.get("legacy", False)
         from ..seismic import nbc105
         seis = nbc105(b)                                   # NBC 105:2020 coefficients (None without rules)
         fh = R["floor_height"]
@@ -72,11 +103,13 @@ class ETABSAgent(Agent):
         w(f"$ File {path} written {datetime.date.today():%m/%d/%Y} by Nepali House Drawing System")
         w("")
         w("$ PROGRAM INFORMATION")
-        w('  PROGRAM  "ETABS"  VERSION "21.0.0"')
+        w(f'  PROGRAM  "ETABS"  VERSION "{V["version"]}"')
+        w(f'$ Format for ETABS {vkey}' + (f' (checked against exports of {V["checked"]})' if V["checked"]
+                                         else ' (no example export found: written in the ETABS 16 format)'))
         w("")
         w("$ CONTROLS")
-        w('  UNITS  "KN"  "M"  "C"')
-        w(f'  TITLE2  "{br.name}"')            # ETABS 21 exports write TITLE2 only
+        w('  UNITS  "KN"  "M"' if legacy else '  UNITS  "KN"  "M"  "C"')
+        w(f'  TITLE1  "{br.name}"' if legacy else f'  TITLE2  "{br.name}"')   # what each version exports
         w(f'$ Concept model - {br.use_type}, {nfl} floor(s), owner {br.owner or "-"}')
         w("")
 
@@ -93,23 +126,38 @@ class ETABSAgent(Agent):
 
         # ---------------------------------------------------------------- grids
         w("$ GRIDS")
-        w('  GRIDSYSTEM "G1"  TYPE "CARTESIAN"  BUBBLESIZE 1.25')
-        for i, x in enumerate(g.xs):
-            w(f'  GRID "G1"  LABEL "{chr(65 + i)}"  DIR "X"  COORD {_ft(X(x))}  VISIBLE "Yes"  BUBBLELOC "End"')
-        for j, y in enumerate(g.ys):
-            w(f'  GRID "G1"  LABEL "{j + 1}"  DIR "Y"  COORD {_ft(Y(y))}  VISIBLE "Yes"  BUBBLELOC "Start"')
+        if legacy:
+            w('  COORDSYSTEM "GLOBAL"  TYPE "CARTESIAN"  BUBBLESIZE 1.25')
+            for i, x in enumerate(g.xs):
+                w(f'  GRID "GLOBAL"  LABEL "{chr(65 + i)}"  DIR "X"  COORD {_ft(X(x))}  GRIDTYPE  "PRIMARY"    '
+                  'BUBBLELOC "DEFAULT"  GRIDHIDE "NO"')
+            for j, y in enumerate(g.ys):
+                w(f'  GRID "GLOBAL"  LABEL "{j + 1}"  DIR "Y"  COORD {_ft(Y(y))}  GRIDTYPE  "PRIMARY"    '
+                  'BUBBLELOC "SWITCHED"  GRIDHIDE "NO"')
+        else:
+            w('  GRIDSYSTEM "G1"  TYPE "CARTESIAN"  BUBBLESIZE 1.25')
+            for i, x in enumerate(g.xs):
+                w(f'  GRID "G1"  LABEL "{chr(65 + i)}"  DIR "X"  COORD {_ft(X(x))}  VISIBLE "Yes"  BUBBLELOC "End"')
+            for j, y in enumerate(g.ys):
+                w(f'  GRID "G1"  LABEL "{j + 1}"  DIR "Y"  COORD {_ft(Y(y))}  VISIBLE "Yes"  BUBBLELOC "Start"')
         w("")
 
         # ---------------------------------------------------------------- materials
         fck = 20.0
         E = 5000 * math.sqrt(fck) * 1000
         w("$ MATERIAL PROPERTIES")
-        w(f'  MATERIAL  "M20"    TYPE "Concrete"    GRADE "M20"    WEIGHTPERVOLUME {_ft(GAMMA_RCC)}')
-        w(f'  MATERIAL  "M20"    SYMTYPE "Isotropic"  E {E:.0f}  U 0.2  A 1E-05')
-        w(f'  MATERIAL  "M20"    FC {fck * 1000:.0f}')
-        w('  MATERIAL  "Fe500"    TYPE "Rebar"    GRADE "HYSD Grade 500"    WEIGHTPERVOLUME 76.9729')
-        w('  MATERIAL  "Fe500"    SYMTYPE "Uniaxial"  E 200000000  A 1.17E-05')
-        w('  MATERIAL  "Fe500"  FY 500000  FU 545000 FYE 550000  FUE 599500')
+        if legacy:      # ETABS 9: mass and weight per volume; rebar yield on the concrete material
+            w(f'  MATERIAL  "M20"  M {GAMMA_RCC / 9.80665:.6f}  W {_ft(GAMMA_RCC)}  TYPE "ISOTROPIC"  E {E:.0f}  '
+              'U 0.2  A 1E-05')
+            w(f'  MATERIAL  "M20"  DESIGNTYPE "CONCRETE"  FY 500000  FC {fck * 1000:.0f}  FYS 500000')
+        else:
+            gr = (lambda t: f'GRADE "{t}"    ') if V["grade"] else (lambda t: "")
+            w(f'  MATERIAL  "M20"    TYPE "Concrete"    {gr("M20")}WEIGHTPERVOLUME {_ft(GAMMA_RCC)}')
+            w(f'  MATERIAL  "M20"    SYMTYPE "Isotropic"  E {E:.0f}  U 0.2  A 1E-05')
+            w(f'  MATERIAL  "M20"    FC {fck * 1000:.0f}')
+            w(f'  MATERIAL  "Fe500"    TYPE "Rebar"    {gr("HYSD Grade 500")}WEIGHTPERVOLUME 76.9729')
+            w('  MATERIAL  "Fe500"    SYMTYPE "Uniaxial"  E 200000000  A 1.17E-05')
+            w('  MATERIAL  "Fe500"  FY 500000  FU 545000 FYE 550000  FUE 599500')
         w("")
 
         # ---------------------------------------------------------------- sections
@@ -121,31 +169,48 @@ class ETABSAgent(Agent):
         bsec = lambda d: f"B230X{round(d * 1000)}"
         csec = f"C{round(col * 1000)}X{round(col * 1000)}"
         ck = seis["cracked"] if seis else {"beam": 0.35, "column": 0.70, "shear": 0.40}
+        shape = "Rectangular" if legacy else "Concrete Rectangular"
         w("$ FRAME SECTIONS")
-        w(f'  FRAMESECTION  "{csec}"  MATERIAL "M20"  SHAPE "Concrete Rectangular"  D {_ft(col)} B {_ft(col)} ')
+        w(f'  FRAMESECTION  "{csec}"  MATERIAL "M20"  SHAPE "{shape}"  D {_ft(col)} B {_ft(col)} ')
         for d in depths:
-            w(f'  FRAMESECTION  "{bsec(d)}"  MATERIAL "M20"  SHAPE "Concrete Rectangular"  D {_ft(d)} B 0.23 ')
-        # cracked-section stiffness, NBC 105 cl. 3.4 Table 3-1 (flexure EcIg x factor, shear 0.40 EcAw)
-        w(f'  FRAMESECTION  "{csec}"  A2MOD {_ft(ck["shear"])} A3MOD {_ft(ck["shear"])} '
-          f'I2MOD {_ft(ck["column"])} I3MOD {_ft(ck["column"])} ')
+            w(f'  FRAMESECTION  "{bsec(d)}"  MATERIAL "M20"  SHAPE "{shape}"  D {_ft(d)} B 0.23 ')
+        # cracked-section stiffness, NBC 105 cl. 3.4 Table 3-1 (flexure EcIg x factor, shear 0.40 EcAw).
+        # ETABS 9 exports show only JMOD / I2MOD / I3MOD, so the shear-area factor is left to the user there.
+        mods = (lambda f: f'I2MOD {_ft(f)}  I3MOD {_ft(f)}') if legacy else \
+            (lambda f: f'A2MOD {_ft(ck["shear"])} A3MOD {_ft(ck["shear"])} I2MOD {_ft(f)} I3MOD {_ft(f)} ')
+        w(f'  FRAMESECTION  "{csec}"  {mods(ck["column"])}')
         for d in depths:
-            w(f'  FRAMESECTION  "{bsec(d)}"  A2MOD {_ft(ck["shear"])} A3MOD {_ft(ck["shear"])} '
-              f'I2MOD {_ft(ck["beam"])} I3MOD {_ft(ck["beam"])} ')
+            w(f'  FRAMESECTION  "{bsec(d)}"  {mods(ck["beam"])}')
         w("")
-        w("$ CONCRETE SECTIONS")
-        w(f'  CONCRETESECTION  "{csec}"  LONGBARMATERIAL "Fe500"  CONFINEBARMATERIAL "Fe500"  TYPE "Column"  '
-          f'PATTERN "R-5-3"  TRANSREINF "TIES"  DESIGNCHECK "DESIGN"  COVER 0.04 LONGBARAREA 0.0002011 '
-          f'CONFINEBARAREA 5.03E-05 CONFINEBARSPACING 0.15 NUMCONFINEBARS3 3 NUMCONFINEBARS2 3 ')
-        for d in depths:
-            w(f'  CONCRETESECTION  "{bsec(d)}"  LONGBARMATERIAL "Fe500"  CONFINEBARMATERIAL "Fe500"  TYPE "Beam"  '
-              f'COVERTOP 0.04 COVERBOTTOM 0.04 ATI 0 ABI 0 ATJ 0 ABJ 0 ')
+        if legacy:
+            w("$ REBAR DEFINITIONS")
+            w('  REBARDEFINITION  "16d"  AREA  2.011E-04  DIA  0.016')
+            w('  REBARDEFINITION  "8d"  AREA  5.03E-05  DIA  0.008')
+            w("")
+            w("$ CONCRETE SECTIONS")
+            w(f'  CONCRETESECTION  "{csec}"  TYPE "COLUMN"  PATTERN "R-3-3"  TRANSREINF "TIES"  COVER 0.04  '
+              'REBAR "16d"  DESIGNCHECK "DESIGN"')
+            for d in depths:
+                w(f'  CONCRETESECTION  "{bsec(d)}"  TYPE "BEAM"  COVERTOP 0.04  COVERBOTTOM 0.04  ATI 0  ABI 0  '
+                  'ATJ 0  ABJ 0')
+        else:
+            w("$ CONCRETE SECTIONS")
+            w(f'  CONCRETESECTION  "{csec}"  LONGBARMATERIAL "Fe500"  CONFINEBARMATERIAL "Fe500"  TYPE "Column"  '
+              f'PATTERN "R-5-3"  TRANSREINF "TIES"  DESIGNCHECK "DESIGN"  COVER 0.04 LONGBARAREA 0.0002011 '
+              f'CONFINEBARAREA 5.03E-05 CONFINEBARSPACING 0.15 NUMCONFINEBARS3 3 NUMCONFINEBARS2 3 ')
+            for d in depths:
+                w(f'  CONCRETESECTION  "{bsec(d)}"  LONGBARMATERIAL "Fe500"  CONFINEBARMATERIAL "Fe500"  TYPE "Beam"  '
+                  f'COVERTOP 0.04 COVERBOTTOM 0.04 ATI 0 ABI 0 ATJ 0 ABJ 0 ')
         w("")
-        w("$ SLAB PROPERTIES")
-        w(f'  SHELLPROP  "S{round(slab_t * 1000)}"  PROPTYPE "Slab"  MATERIAL "M20"  MODELINGTYPE "ShellThin"  '
-          f'SLABTYPE "Slab"  SLABTHICKNESS {_ft(slab_t)}')
-        if mumty:
-            w('  SHELLPROP  "S100"  PROPTYPE "Slab"  MATERIAL "M20"  MODELINGTYPE "ShellThin"  '
-              'SLABTYPE "Slab"  SLABTHICKNESS 0.1')
+        w("$ WALL/SLAB/DECK PROPERTIES" if legacy else "$ SLAB PROPERTIES")
+        slab_props = [(f"S{round(slab_t * 1000)}", slab_t)] + ([("S100", 0.1)] if mumty else [])
+        for nm, t in slab_props:
+            if legacy:
+                w(f'  SHELLPROP  "{nm}"  MATERIAL "M20"  PROPTYPE "SLAB"  TYPE "SHELL"  PLATETYPE "THIN"  '
+                  f'TM {_ft(t)}  TB {_ft(t)}')
+            else:
+                w(f'  SHELLPROP  "{nm}"  PROPTYPE  "Slab"  MATERIAL "M20"  MODELINGTYPE "ShellThin"  '
+                  f'SLABTYPE "Slab"  SLABTHICKNESS {_ft(t)}')
         w("")
         w("$ DIAPHRAGM NAMES")
         w('  DIAPHRAGM "D1"    TYPE RIGID')
@@ -195,6 +260,12 @@ class ETABSAgent(Agent):
         w("$ POINT ASSIGNS")
         for n in nodes:
             w(f'  POINTASSIGN  "{P(*n)}"  "Base"  RESTRAINT "UX UY UZ RX RY RZ"')
+        for k in range(1, nfl + 1):                 # rigid diaphragm on every joint of each floor (all versions)
+            for n in nodes:
+                w(f'  POINTASSIGN  "{P(*n)}"  "{names[k]}"  DIAPH "D1"')
+        if mumty:
+            for n in sorted(mumty_nodes):
+                w(f'  POINTASSIGN  "{P(*n)}"  "MUMTY"  DIAPH "D1"')
         w("")
         span_of = lambda s: abs(g.xs[s[1][0]] - g.xs[s[0][0]]) + abs(g.ys[s[1][1]] - g.ys[s[0][1]])
         w("$ LINE ASSIGNS")
@@ -216,38 +287,58 @@ class ETABSAgent(Agent):
             if k == 1 and c == dh_cell:
                 return False
             return True
+        def area_assign(a, story, sec):
+            if legacy:
+                return f'  AREAASSIGN  "{a}"  "{story}"  SECTION "{sec}"  OBJMESHTYPE "DEFAULT"'
+            extra = ('DIAPH  "D1"  ' if V["area_diaph"] else 'OBJMESHTYPE "DEFAULT"  ') + \
+                    ('ADDRESTRAINT "No"  ' if V["add_restraint"] else "")
+            return (f'  AREAASSIGN  "{a}"  "{story}"  SECTION "{sec}"  {extra}CARDINALPOINT "TOP"  '
+                    'TRANSFORMSTIFFNESSFOROFFSETS "No"')
         w("$ AREA ASSIGNS")
         slabs = {}
         for k in range(1, nfl + 1):
             for c in cells_sorted:
                 if has_slab(c, k):
                     slabs.setdefault(k, []).append(c)
-                    w(f'  AREAASSIGN  "{fid[c]}"  "{names[k]}"  SECTION "S{round(slab_t * 1000)}"  DIAPH  "D1"  '
-                      'ADDRESTRAINT "No"  CARDINALPOINT "TOP"  TRANSFORMSTIFFNESSFOROFFSETS "No"')
+                    w(area_assign(fid[c], names[k], f"S{round(slab_t * 1000)}"))
         if mumty:
-            w(f'  AREAASSIGN  "{fid[stair_cell]}"  "MUMTY"  SECTION "S100"  DIAPH  "D1"  '
-              'ADDRESTRAINT "No"  CARDINALPOINT "TOP"  TRANSFORMSTIFFNESSFOROFFSETS "No"')
+            w(area_assign(fid[stair_cell], "MUMTY", "S100"))
         w("")
 
         # ---------------------------------------------------------------- loads
         top_story = "MUMTY" if mumty else names[nfl]
-        EQ = ["EQX-ULS", "EQY-ULS", "EQX-SLS", "EQY-SLS"]
         LIVES = ["Live", "LiveStorage", "LiveRoof"]        # lambda 0.3 / 0.6 / roof (nil in seismic weight)
-        w("$ LOAD PATTERNS")
-        w('  LOADPATTERN "Dead"  TYPE  "Dead"  SELFWEIGHT  1')
-        w('  LOADPATTERN "SDL"  TYPE  "Dead"  SELFWEIGHT  0')
-        for lv in LIVES:
-            w(f'  LOADPATTERN "{lv}"  TYPE  "Live"  SELFWEIGHT  0')
-        for eq in EQ:
-            w(f'  LOADPATTERN "{eq}"  TYPE  "Seismic"  SELFWEIGHT  0')
-        if seis:
-            # NBC 105 Equivalent Static Method as an ETABS "User Coefficient" load (the same lines ETABS 21 exports)
-            for eq in EQ:
-                d = eq[2]
-                cd = seis["Cd_uls"] if eq.endswith("ULS") else seis["Cd_sls"]
-                w(f'  SEISMIC "{eq}"  "User Coefficient"    DIR "{d} {d}+ECC {d}-ECC"  ECC {_ft(seis["ecc"])}  '
-                  f'TOPSTORY "{top_story}"    BOTTOMSTORY "Base"    SHEARCOEFF {cd:.4f}  '
-                  f'HEIGHTEXPONENT {seis["k"]:.3f}')
+        cd_of = lambda ls: (seis["Cd_uls"] if ls == "ULS" else seis["Cd_sls"]) if seis else 0.0
+        if legacy:
+            # ETABS 9: static load cases (no patterns); one seismic case per eccentricity side
+            EQ = [(f"EQ{d}{sd}-{ls}", d, ls, f"{d}{'+' if sd == 'P' else '-'}ECC")
+                  for ls in ("ULS", "SLS") for d in ("X", "Y") for sd in ("P", "N")]
+            w("$ STATIC LOADS")
+            w('  LOADCASE "Dead"  TYPE  "DEAD"  SELFWEIGHT  1')
+            w('  LOADCASE "SDL"  TYPE  "DEAD"  SELFWEIGHT  0')
+            for lv in LIVES:
+                w(f'  LOADCASE "{lv}"  TYPE  "LIVE"  SELFWEIGHT  0')
+            for nm, d, ls, dr in EQ:
+                w(f'  LOADCASE "{nm}"  TYPE  "QUAKE"  SELFWEIGHT  0')
+            if seis:
+                for nm, d, ls, dr in EQ:
+                    w(f'  SEISMIC "{nm}"  "USER_COEFF"    DIR "{dr}"  ECC {_ft(seis["ecc"])}  TOPSTORY "{top_story}"    '
+                      f'BOTTOMSTORY "Base"    SHEARCOEFF {cd_of(ls):.4f}  HEIGHTEXPONENT {seis["k"]:.3f}')
+        else:
+            EQ = [(f"EQ{d}-{ls}", d, ls, f"{d} {d}+ECC {d}-ECC") for ls in ("ULS", "SLS") for d in ("X", "Y")]
+            w("$ LOAD PATTERNS")
+            w('  LOADPATTERN "Dead"  TYPE  "Dead"  SELFWEIGHT  1')
+            w('  LOADPATTERN "SDL"  TYPE  "Dead"  SELFWEIGHT  0')
+            for lv in LIVES:
+                w(f'  LOADPATTERN "{lv}"  TYPE  "Live"  SELFWEIGHT  0')
+            for nm, d, ls, dr in EQ:
+                w(f'  LOADPATTERN "{nm}"  TYPE  "Seismic"  SELFWEIGHT  0')
+            if seis:
+                # NBC 105 Equivalent Static Method as an ETABS "User Coefficient" load (as ETABS 16-22 export it)
+                for nm, d, ls, dr in EQ:
+                    w(f'  SEISMIC "{nm}"  "User Coefficient"    DIR "{dr}"  ECC {_ft(seis["ecc"])}  '
+                      f'TOPSTORY "{top_story}"    BOTTOMSTORY "Base"    SHEARCOEFF {cd_of(ls):.4f}  '
+                      f'HEIGHTEXPONENT {seis["k"]:.3f}')
         w("")
 
         def rooms_at(f, x, y):
@@ -376,34 +467,43 @@ class ETABSAgent(Agent):
         w("")
 
         # ---------------------------------------------------------------- cases, mass, combos
-        w("$ LOAD CASES")
-        for pat in ["Dead", "SDL"] + LIVES + EQ:
-            w(f'  LOADCASE "{pat}"  TYPE  "Linear Static"  INITCOND  "PRESET"')
-            w(f'  LOADCASE "{pat}"  LOADPAT  "{pat}"  SF  1')
-        w("")
+        if not legacy:
+            w("$ LOAD CASES")
+            for pat in ["Dead", "SDL"] + LIVES + [e[0] for e in EQ]:
+                w(f'  LOADCASE "{pat}"  TYPE  "Linear Static"  INITCOND  "PRESET"')
+                w(f'  LOADCASE "{pat}"  LOADPAT  "{pat}"  SF  1')
+            w("")
         lam = seis["live"] if seis else 0.3
         lam_s = seis["live_storage"] if seis else 0.6
         lam_r = seis["roof_live_in_weight"] if seis else 0.0
-        w("$ MASS SOURCE")                       # NBC 105 cl. 5.2 / Table 5-1: DL + lambda LL, roof live nil
-        w('  MASSSOURCE  "MsSrc1"    INCLUDEELEMENTS "Yes"    INCLUDEADDEDMASS "Yes"    INCLUDELOADS "Yes"    '
-          'INCLUDEMOVE "No"    INCLUDELATERALMASS "Yes"    INCLUDEVERTICALMASS "No"    LUMPATSTORIES "Yes"    '
-          'ISDEFAULT "Yes"')
-        for pat, sf in (("SDL", 1), ("Live", lam), ("LiveStorage", lam_s), ("LiveRoof", lam_r)):
-            if sf:
-                w(f'  MASSSOURCELOAD  "MsSrc1"  "{pat}"  {_ft(sf)}')
+        mass = [("SDL", 1), ("Live", lam), ("LiveStorage", lam_s), ("LiveRoof", lam_r)]
+        if legacy:   # ETABS 9: mass from the loads; self weight comes in through the Dead case
+            w("$ ANALYSIS OPTIONS")
+            w('  MASSOPTIONS  GRAVITY 9.80665  SOURCE "LOADS"  LATERALONLY "YES"    STORYLEVELONLY "YES"')
+            for pat, sf in [("Dead", 1)] + mass:
+                if sf:
+                    w(f'  MASSOPTIONS  LOAD "{pat}"  FACTOR {_ft(sf)}')
+        else:
+            w("$ MASS SOURCE")                   # NBC 105 cl. 5.2 / Table 5-1: DL + lambda LL, roof live nil
+            w('  MASSSOURCE  "MsSrc1"    INCLUDEELEMENTS "Yes"    INCLUDEADDEDMASS "Yes"    INCLUDELOADS "Yes"    '
+              'INCLUDEMOVE "No"    INCLUDELATERALMASS "Yes"    INCLUDEVERTICALMASS "No"    LUMPATSTORIES "Yes"    '
+              'ISDEFAULT "Yes"')
+            for pat, sf in mass:
+                if sf:
+                    w(f'  MASSSOURCELOAD  "MsSrc1"  "{pat}"  {_ft(sf)}')
         w("")
         w("$ LOAD COMBINATIONS")                 # NBC 105 cl. 3.6.1: 1.2DL + 1.5LL and DL + lambda LL + E
         dead = [("Dead", 1), ("SDL", 1)]
         live_l = [("Live", lam), ("LiveStorage", lam_s), ("LiveRoof", lam)]
         combos = [("1.2DL+1.5LL", [("Dead", 1.2), ("SDL", 1.2)] + [(lv, 1.5) for lv in LIVES])]
-        for ls in ("ULS", "SLS"):
-            for d in ("X", "Y"):
-                for sg, sn in ((1, "+"), (-1, "-")):
-                    combos.append((f"{ls}: DL+LL{sn}EQ{d}", dead + live_l + [(f"EQ{d}-{ls}", sg)]))
+        for nm_eq, d, ls, dr in EQ:
+            for sg, sn in ((1, "+"), (-1, "-")):
+                combos.append((f"{ls}: DL+LL{sn}{nm_eq.rsplit('-', 1)[0]}", dead + live_l + [(nm_eq, sg)]))
         for nm, parts in combos:
-            w(f'  COMBO "{nm}"  TYPE "Linear Add"')
+            w(f'  COMBO "{nm}"  TYPE "ADD"' if legacy else f'  COMBO "{nm}"  TYPE "Linear Add"')
             for case, sf in parts:
-                w(f'  COMBO "{nm}"  LOADCASE "{case}"  SF {_ft(sf)}')
+                w(f'  COMBO "{nm}"  LOAD "{case}"  SF {_ft(sf)}' if legacy else
+                  f'  COMBO "{nm}"  LOADCASE "{case}"  SF {_ft(sf)}')
         w("")
         w("$ END OF MODEL FILE")
         with open(path, "w", encoding="utf-8", newline="\r\n") as fh_:
@@ -418,7 +518,10 @@ class ETABSAgent(Agent):
                     + (f"; {seis['code']} seismic Cd {seis['Cd_uls']:.3f} (ULS) / {seis['Cd_sls']:.3f} (SLS), "
                        f"k {seis['k']:.2f}, ecc {seis['ecc']}, cracked sections (beams {ck['beam']}, columns "
                        f"{ck['column']})." if seis else "."))
-        b.etabs = {"path": str(path), "columns": n_cols, "beams": n_beams, "slabs": n_slabs, "column": csec,
+        self.say(b, f"ETABS file format: ETABS {vkey} (VERSION {V['version']})"
+                    + ("" if V["checked"] else " - no example export of this version was available; written in "
+                                               "the ETABS 16 format, check the import"))
+        b.etabs = {"path": str(path), "version": vkey, "columns": n_cols, "beams": n_beams, "slabs": n_slabs, "column": csec,
                    "beams_sections": [bsec(d) for d in depths], "line_loads": len(line_loads), "seismic": seis}
         return path
 

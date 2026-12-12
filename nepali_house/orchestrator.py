@@ -96,6 +96,12 @@ def _check_lengths(d):
             probs.append(f"{label}: road type must be one of {', '.join(ROAD_TYPES)} (not '{t}').")
         if t == "highway" and (_number(r.get("row")) or 0) <= 0 and _number(r.get("setback")) is None:
             probs.append(f"{label} is a highway: enter its right-of-way (RoW) from the Department of Roads.")
+    if d.get("etabs_version") not in (None, ""):
+        from .agents.etabs import etabs_profile, ETABS_VERSIONS
+        try:
+            etabs_profile(d["etabs_version"])
+        except ValueError:
+            probs.append(f"etabs_version must be one of {', '.join(ETABS_VERSIONS)} (not '{d['etabs_version']}').")
     if str(d.get("soil_type") or "D").upper() not in ("A", "B", "C", "D"):
         probs.append(f"soil_type must be A, B, C or D (NBC 105 cl. 4.1.3), not '{d.get('soil_type')}'.")
     z = _number(d.get("seismic_zone"))
