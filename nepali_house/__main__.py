@@ -35,6 +35,8 @@ def main(argv=None):
               + "\n".join(f"  - {m}" for m in orch.advice(b)) + f"\nFull details: {rep}")
         return 1
     dxf = orch.draw(b, a.out)
+    if dxf.with_suffix(".e2k").exists():
+        print(f"ETABS model: {dxf.with_suffix('.e2k')}")
     if b.errors():
         print("\nDrawn, but some rules are not met. What you can change:\n"
               + "\n".join(f"  - {m}" for m in orch.advice(b)))

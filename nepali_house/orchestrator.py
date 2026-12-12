@@ -378,4 +378,9 @@ class Orchestrator:
         ElevationAgent().run(b, doc.modelspace(), origin_y=-30.0)
         self._check_no_nan(doc)
         doc.saveas(str(path))
+        try:                                   # ETABS text model of the same building, next to the drawing
+            from .agents.etabs import ETABSAgent
+            ETABSAgent().write(b, str(path.with_suffix(".e2k")))
+        except Exception as ex:                # the drawing must not be lost because of the model export
+            b.add_issue("ETABSAgent", "warning", f"ETABS model (.e2k) could not be written: {ex}")
         return path

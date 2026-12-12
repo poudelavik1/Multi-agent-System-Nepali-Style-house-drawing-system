@@ -500,15 +500,21 @@ with tab_run:
         if res.get("plans_png"):
             st.image(res["plans_png"], caption="Site plan and floor plans", width="stretch")
             st.image(res["elev_png"], caption="Elevations", width="stretch")
-        cols = st.columns(4)
+        cols = st.columns(5)
         if res.get("dxf"):
             cols[0].download_button("Download drawing (.dxf)", open(res["dxf"], "rb").read(),
                                     file_name=Path(res["dxf"]).name)
             cols[1].download_button("Download picture (.png)", open(res["plans_png"], "rb").read(),
                                     file_name=Path(res["plans_png"]).name)
-        cols[2].download_button("Download report (.md)", open(res["report"], "rb").read(),
+            e2k = Path(res["dxf"]).with_suffix(".e2k")
+            if e2k.exists():
+                cols[2].download_button("Download ETABS model (.e2k)", e2k.read_bytes(), file_name=e2k.name,
+                                        help="Open ETABS > File > Import > ETABS .e2k Text File. Grids, storeys, "
+                                             "columns, beams, slabs, wall/finish/live loads and NBC 105 "
+                                             "combinations are included; add the seismic coefficients.")
+        cols[3].download_button("Download report (.md)", open(res["report"], "rb").read(),
                                 file_name=Path(res["report"]).name)
-        cols[3].caption(f"Also saved in the folder: {OUT}")
+        cols[4].caption(f"Also saved in the folder: {OUT}")
         if res["cost"]:
             c = res["cost"]
             st.subheader("Cost")

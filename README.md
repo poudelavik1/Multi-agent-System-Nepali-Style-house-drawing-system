@@ -68,6 +68,7 @@ The DXF files and reports for these examples are in [`samples/`](samples/).
 
 | Area | What it does |
 |---|---|
+| **ETABS model (.e2k)** | The designed building as an ETABS text model, ready to import and analyse. It has the same grid (A, B, C / 1, 2, 3) and storeys, plus a mumty storey. Columns sit at every corner of the built bays (L / T shapes included) with fixed bases. Beams run along every bay edge (depth = span / 12, min 350 mm). Slabs are per bay, with openings at the stair, light wells and the double-height bay. Loads: Dead (self weight); SDL (floor and roof finish, false ceiling, the brick walls drawn on each floor as beam line loads minus windows and doors, half-bay partitions as slab loads, parapets and balcony railings); Live by room use (NBC 103); EQX / EQY patterns. Also includes load cases, a mass source (SDL + 0.3 LL), a rigid diaphragm and NBC 105 combinations (1.2DL + 1.5LL, DL + 0.3LL ± EQ). |
 | **Dashboard** | A browser form (Streamlit) for every input: dropdowns, a table for the plot sides, editable point and edge tables for irregular land, a live map preview with area and lalpurja check, one-click design, and image previews, cost options, warnings and downloads. Inputs save to / load from house files. |
 | **Irregular plots** | Give the land points (any number, in m or ft) and describe each edge as road, neighbour or close wall. Each edge gets its own setback (road widening to the RoW + 1.5 m, height-based neighbour setback, 1 m for a close wall). The optimiser tries aligning the house frame to every edge (preferring the road) and keeps the largest regular rectangle inside the setbacks, within ground coverage and the aspect-ratio limit. Leftover land becomes open space / parking. A **site plan** is drawn in survey orientation with point coordinates, edge lengths, roads, the setback line and the house. |
 | **Road and facing** | Works out which side the road is on and the compass facing from `north_deg`. Handles corner plots. Leaves land for road widening when the road is under 6 m RoW. |
@@ -141,6 +142,7 @@ python -m nepali_house examples/polygon_corner_plot_feet.yaml -o out --png
 
 Each run writes these files to `out/`:
 - `<name>.dxf`: the drawing (metres), opens in AutoCAD / LibreCAD / BricsCAD
+- `<name>.e2k`: the **ETABS model** of the same building (kN, m). Import it with ETABS > File > Import > ETABS .e2k Text File
 - `<name>.png`: a quick preview
 - `<name>_report.md`: setbacks, the cost options table, the room list with Vastu zones, issues and the full agent log
 
@@ -242,17 +244,20 @@ Copy a rule file, edit it, and set `municipality:` in the brief.
 
 ## Limits and roadmap
 
+- The ETABS model is a starting point. Before design, check the section sizes, the seismic parameters (EQX / EQY coefficients per NBC 105) and the loads. Ground-floor walls are assumed to sit on the foundation (no plinth beam in the model), and stair loads are not modelled.
+
 - L / stepped houses are built from whole grid bays; there are no angled walls, and the elevations show each face's outline without depth.
 - Rooms are whole bays, half bays or merged bays of the grid. There are no L-shaped rooms yet.
 - The dog-legged stair takes one bay; the checker warns when the bay is too short for comfortable risers.
 - Costs are per-sq-ft planning rates, not a BOQ.
 - The solver can return a different but equally valid layout on each run. If a layout fails the door / route check, up to 3 other layouts are tried automatically.
-- Planned: sloped (CGI / tile) roofs for hill villages, cantilever balconies with checks, section drawings, IFC export, ETABS / OpenSeesPy export of the frame.
+- Planned: sloped (CGI / tile) roofs for hill villages, cantilever balconies with checks, section drawings, IFC export, OpenSeesPy export of the frame, NBC 105 seismic coefficients written into the ETABS model.
 
 ---
 
 ## Changelog
 
+- **v0.10**: **ETABS model output** (`<name>.e2k`, `agents/etabs.py`). Grids, storeys, M20 / Fe500 materials, column / beam / slab sections, the frame on the actual footprint, slab openings, wall / finish / live loads taken from the designed plan, load cases, mass source and NBC 105 combinations. It's written next to every DXF, with a download button in the dashboard. The EQX / EQY patterns are left for you to give their NBC 105 coefficients in ETABS.
 - **v0.9**: **House shape follows the plot / the rooms** (`footprint: auto | rectangle`): L / T / stepped houses as a set of grid bays, polygon plots fill the land inside the setbacks, spare back corners left open when rooms are few, per-wall window rules for inner corners, re-entrant corner check, walls / columns / parapet / site plan drawn for any outline.
 - **v0.8**: **Double-height living room** with tall windows instead of a light well for bays with no outside wall (`daylight_strategy`, rule file `daylight_design`), borrowed light through internal glazed openings, extra windows on every free outside wall, tall windows (WT1) in the schedule and elevations, open-to-below bay with railing on the first floor.
 - **v0.7**: **Road types** per road (`dead_end` / `inner` / `main` / `highway`, KMC bylaw 2075 and the 2072 basic standards) with their own right-of-way and setback; untyped roads stay `main`. **Parking options** `none` / `inside` / `open_sky` (open-sky bay 2.5 x 5.0 m, room made beside the house when needed) and a **mini garden** next to the parking, drawn on the ground-floor plan; Kathmandu 20% parking share check (KMC 2080). New OutdoorAgent.
